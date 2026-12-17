@@ -58,7 +58,7 @@ if(process.argv[2]==='prior'){
   pkg.version='0.2.27';
   writeFileSync('package.json',JSON.stringify(pkg,null,2));
   const source=readFileSync('app/main.cjs','utf8');
-  const start="fetch: require('electron').net.fetch,";
+  const start="fetch: globalThis.fetch,";
   assert(source.includes(start));
   const patched=source.replace(start,`fetch: async url => {
     if (url===${JSON.stringify(release.LATEST)}) return Response.json(${JSON.stringify(reply)});

@@ -703,7 +703,7 @@ core.on('auto-update', (enabled) => {
   if (updater) { updater.setEnabled(enabled); return; }
   const start = updateKey ? starry.standalone : startUpdater;
   updater = start({
-    app, shell, key: updateKey, fetch: require('electron').net.fetch,
+    app, shell, key: updateKey, fetch: globalThis.fetch,
     logDir: join(userData, 'logs'),
     enabled,
     tell: (step) => {
