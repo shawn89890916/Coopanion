@@ -160,10 +160,24 @@ export const checkPackagedWalk = (profile, petUrl, skin) => withPetPage(profile,
   const photo = async (name, layout) => {
     if (!process.env.STARRY_CAPTURE_NATIVE) return;
     const height = await js(() => innerHeight);
-    const image = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false, clip: {
-      x: Math.max(0, Math.min(width-240, Math.round(layout.x)-120)),
-      y: height-280, width: 240, height: 280, scale:1,
-    } });
+    // Capture only the pet's visible alpha; a profile without a configured provider can
+    // overlay its guide cards. Don't hide those in the movement test, only during this screenshot.
+    await js(() => {
+      const style = document.createElement('style');
+      style.id = 'walk-audit-figure-only';
+      style.textContent = 'body *:not(:has(iframe.figure-frame)):not(iframe.figure-frame){visibility:hidden!important}';
+      document.head.append(style);
+    });
+    let image;
+    try {
+      await sleep(32);
+      image = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false, clip: {
+        x: Math.max(0, Math.min(width-240, Math.round(layout.x)-120)),
+        y: Math.max(0,height-280), width: 240, height: Math.min(280,height), scale:1,
+      } });
+    } finally {
+      await js(() => document.querySelector('#walk-audit-figure-only')?.remove() ?? null);
+    }
     assert.ok(image?.data, 'Native packaged desktop capture');
     writeFileSync(join(process.env.STARRY_CAPTURE_NATIVE, skin+'-'+name+'.png'), Buffer.from(image.data,'base64'));
   };
