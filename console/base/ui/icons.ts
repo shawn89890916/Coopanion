@@ -326,16 +326,17 @@ export function wordmark(doc: Document, cls = 'wordmark'): SVGSVGElement {
   return svg;
 }
 
-/** 字标前那个符号单独用。视框按它自己的坐标取，描边算在内。 */
+/** Original wolf icon; matching the application icon instead of the upstream logo. */
 export function brandMark(doc: Document, cls = 'brandmark'): SVGSVGElement {
   const svg = doc.createElementNS(SVG_NS, 'svg');
-  svg.setAttribute('viewBox', '29 29 198 198');
-  svg.setAttribute('fill', 'none');
-  svg.setAttribute('stroke', 'currentColor');
-  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('viewBox', '0 0 64 64');
   svg.setAttribute('aria-hidden', 'true');
   svg.setAttribute('class', cls);
-  shapesInto(doc, svg, WORDMARK_MARK);
+  const image = doc.createElementNS(SVG_NS, 'image');
+  image.setAttribute('href', 'starry-wolf.png');
+  image.setAttribute('width', '64');
+  image.setAttribute('height', '64');
+  svg.append(image);
   return svg;
 }
 

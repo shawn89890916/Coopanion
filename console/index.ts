@@ -10,9 +10,10 @@
  * The colour scheme is painted from the last record this window saw before anything renders, then
  * from `/api/theme`.
  */
+import { starryBrandName } from './starry-brand.ts';
 import type { Disposable } from 'cortico/web/shared/client-panel.ts';
 import { fetchManifest, get } from './base/api.ts';
-import { withLanguage } from './base/language.ts';
+import { LANGUAGE, withLanguage } from './base/language.ts';
 import { Lifecycle } from './base/lifecycle.ts';
 import { createMemo } from './base/memo.ts';
 import type { Page } from './base/page.ts';
@@ -282,3 +283,5 @@ export function boot(doc: Document = document): Disposable {
 }
 
 if (typeof document !== 'undefined' && document.getElementById('boot-note')) boot();
+
+document.title = starryBrandName(LANGUAGE);

@@ -5,11 +5,11 @@
 const MAC = process.platform === 'darwin';
 
 export default {
-  /** 「习惯」页与高级设置里 Coopanion 自己的设置项 */
+  /** 「习惯」页与高级设置里 星星小狼 自己的设置项 */
   settings: {
     autoUpdate: { title: "自动更新", description: "自动下载并在退出时安装更新。关闭后立即停止检查和下载，已下载的更新也不会自动安装。" },
     language: { title: '语言', description: '界面和 Coo 说话都使用这种语言，修改后立即生效。' },
-    telemetry: { title: '匿名使用统计', description: '发送不含对话内容的使用次数与设置，帮助改进 Coopanion。字段见 docs/TELEMETRY.md。' },
+    telemetry: { title: '匿名使用统计', description: '发送不含对话内容的使用次数与设置，帮助改进 星星小狼。字段见 docs/TELEMETRY.md。' },
     contextRing: { title: '上下文圆环', description: '在对话页输入框显示一个圆环，表示离整理之前的对话还有多远。' },
     roundsSoft: { title: '收尾提醒', suffix: '次', description: '单次唤醒请求模型达到此次数时，提醒 Coo 完成当前任务后结束本轮。' },
     roundsHard: { title: '单次唤醒上限', suffix: '次', description: '单次唤醒最多请求模型的次数，达到后结束本轮。' },

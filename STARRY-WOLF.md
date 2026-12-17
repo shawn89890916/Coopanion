@@ -23,3 +23,9 @@ Settings, history and appearance are separate from stock Coopanion. The app uses
 - Cortico: https://github.com/Pal-AI-Lab/Cortico/tree/ff80a1be12f7f4d0c8d7517b075c9b865b623e11 (MIT). See build/cortico/LICENSE and node_modules/cortico-world-desktop-pet/THIRD_PARTY_NOTICES.md in the unpacked app.
 - Starry Wolf adapter and original owner-approved poses: https://github.com/shawn89890916/windows-dynamic-island/tree/dcf039ceb4bee618e76be82321c684c8751208f2/src-tauri/coopanion-runtime/web/ruian-wolf and four PNG files from the v0.9.58 corresponding source (SHA-256 8ef17ccfee5d05a2401559922151572efda4f554ef746dc46399c3b2ee28ffbf). Artwork provenance: web/ruian-wolf/ASSET-PROVENANCE.md. Other separately licensed upstream character textures and external voice bank are excluded from the packaged app; it uses synthesized reaction sounds.
 - Clone this fork recursively at the matching commit. Use Node 22.18+ and pnpm 11.28.6. Run "pnpm install --frozen-lockfile", "pnpm run dev" to develop or "pnpm run build:installer" to package. Set PACK_ARCH=x64 or arm64 on macOS; build x64 on Windows. Builds are native to their target OS.
+
+## 0.2.29 additions / 新增内容
+
+LXK is bundled as an optional appearance. A locally imported LXK takes precedence and is never silently replaced. 27 package files are copied byte-for-byte from the [approved LXK 2.0.0 source](https://github.com/shawn89890916/Coopanion/tree/566c2f831bd73c51b9f51d1a2ee6285f6a3205e8/skins/lxk) (ZIP SHA-256 `9e522595463701afa5476985f54d7a64c3020d44a22c1d04e600cfa921f35b3a`). Only the finished licensed appearances are included; see the package notice for the limited portrait permission. The product icon uses a crop of the original Starry Wolf sprite and no portrait assets.
+
+LXK 是可选内置外观，已导入的同名外观优先，不会被自动替换。其成品来自上述精确版本。应用新图标裁自星星小狼原图，不包含真人肖像。独立版基于 Pal-AI-Lab/Coopanion 修改，并非原作者官方发行。

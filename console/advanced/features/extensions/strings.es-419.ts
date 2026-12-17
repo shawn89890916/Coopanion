@@ -38,7 +38,7 @@ export const S: Partial<typeof en> = {
   removeInUseProvider: 'Una conexión de modelo todavía usa este proveedor. Elimina primero esa conexión.',
   removeBody: 'Quita este paquete del directorio compartido de extensiones; surte efecto después de reiniciar el proceso. Afecta a otros Bots que lo usen. Memory, la configuración guardada y los directorios de código fuente locales se conservan.',
   builtin: 'Integrada',
-  builtinNote: 'Incluida con Coopanion; no se puede eliminar por separado.',
+  builtinNote: 'Incluida con Starry Wolf; no se puede eliminar por separado.',
 
   installedAction: 'Instalación',
   updatedAction: 'Actualización',

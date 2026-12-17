@@ -19,27 +19,53 @@ const env = { ...process.env };
 for (const key of Object.keys(env)) if (/^(ACTIONS_|GITHUB_|GH_|CORTICO_|COOPANION_|ELECTRON_)/.test(key)) delete env[key];
 const child = spawn(exe, [], { env, stdio: 'ignore', cwd: process.env.RUNNER_TEMP });
 let observed;
+const query = () => fetch('http://127.0.0.1:17889/api/webui/providers/world%3Adesktop-pet/panels/pet/state', {
+  method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"args":[]}',
+  signal: AbortSignal.timeout(1400), redirect: 'error',
+});
 try {
+  let testingLxk = false;
   for (let i = 0; i < 120; i++) {
     if (child.exitCode !== null) throw Error('Application exited during startup: ' + child.exitCode);
     await sleep(500);
     if (!existsSync(config)) continue;
     try {
-      const response = await fetch('http://127.0.0.1:17889/api/webui/providers/world%3Adesktop-pet/panels/pet/state', {
-        method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"args":[]}',
-        signal: AbortSignal.timeout(1400), redirect: 'error',
-      });
+      const response = await query();
       if (!response.ok) { observed = { status: response.status }; continue; }
-      const { connected, inWindow, onDesktop, skin, renderedFigure } = await response.json();
+      const { connected, inWindow, onDesktop, skin, renderedFigure, dressUrl } = await response.json();
       observed = { connected, inWindow, onDesktop, selected: skin?.figure, renderedFigure };
       if (connected && inWindow && onDesktop && renderedFigure === 'ruian-wolf' && skin?.figure === 'ruian-wolf') {
         const settings = JSON.parse(readFileSync(config, 'utf8'));
         assert.equal(settings.worlds['desktop-pet'].skin.figure, 'ruian-wolf');
-        console.log('Fresh app startup verified: ' + JSON.stringify({ os: process.platform, arch: process.arch, ...observed }));
+        testingLxk = true;
+        const petURL = new URL(dressUrl);
+        assert.equal(petURL.hostname, '127.0.0.1');
+        const get = (path, options = {}) => fetch(new URL(path, petURL), { signal: AbortSignal.timeout(4000), ...options, redirect: 'error' });
+        const catalogResponse = await get('/api/figures');
+        assert(catalogResponse.ok);
+        const catalog = await catalogResponse.json();
+        const lxk = catalog.find((p) => p.id === 'lxk');
+        assert.equal(lxk?.base, '/web/lxk/');
+        assert.equal(lxk.removable, false);
+        const thumb = await get(lxk.base + lxk.thumb);
+        assert.equal(thumb.headers.get('content-type'), 'image/webp');
+        assert.equal(Buffer.from(await thumb.arrayBuffer()).toString('ascii', 8, 12), 'WEBP');
+        const picked = await get('/api/skin', { method:'POST', headers: { 'content-type':'application/json', origin:petURL.origin }, body:JSON.stringify({skin:{figure:'lxk'}}) });
+        assert(picked.ok, 'LXK selected through the same local endpoint as the appearance window');
+        for(let j=0;j<40;j++){
+          const result = await (await query()).json();
+          if(result.renderedFigure==='lxk'&&result.skin?.figure==='lxk')break;
+          if(j===39)throw Error('LXK never reached the original renderer');
+          await sleep(220);
+        }
+        const profileState=JSON.parse(readFileSync(config,'utf-8'));
+        assert.equal(profileState.worlds['desktop-pet'].skin.figure,'lxk');
+        console.log('Fresh app startup verified: ' + JSON.stringify({ os: process.platform, arch: process.arch, ...observed,
+          lxkBuiltIn:true, lxkRendered:true, savedSkin:'lxk' }));
         process.exitCode = 0;
         break;
       }
-    } catch (error) { observed = { status: error.name }; }
+    } catch (error) { if(testingLxk)throw error; observed = { status: error.name }; }
   }
   if (process.exitCode !== 0) throw Error('No visible native Starry Wolf: ' + JSON.stringify(observed));
 } finally {

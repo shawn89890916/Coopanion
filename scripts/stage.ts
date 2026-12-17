@@ -116,6 +116,7 @@ await esbuild.build({
   logLevel: 'warning',
 });
 cpSync(join(WINDOW, 'index.html'), join(WINDOW_OUT, 'index.html'));
+cpSync(join(ROOT, 'app', 'icons', 'icon.png'), join(WINDOW_OUT, 'starry-wolf.png'));
 const slash = (path: string) => relative(WINDOW_OUT, path).split(sep).join('/');
 const windowEntry = join(WINDOW_OUT, 'tailwind.entry.css');
 writeFileSync(windowEntry, [

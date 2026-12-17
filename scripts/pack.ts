@@ -26,7 +26,7 @@
  * The channel and app id go into the app's package.json as `coopanion` (app/main.cjs).
  */
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -201,5 +201,14 @@ for (const dir of ['whale', 'kitten']) if (existsSync(join(web, dir))) throw new
 for (const file of ['LICENSE', 'STARRY-WOLF.md']) if (!existsSync(join(packed, file))) throw new Error('Missing notice: ' + file);
 for (const file of ['figure.json', 'figure.js', 'wolf-motion.js', 'pet_idle.png', 'wolf-happy.webp']) {
   if (!existsSync(join(web, 'ruian-wolf', file))) throw new Error('Missing Starry Wolf asset: ' + file);
+}
+const lxk = join(web, 'lxk');
+const approvedLxk = join(ROOT, 'packages', 'cortico-world-desktop-pet', 'web', 'lxk');
+for (const name of ['figure.json', 'figure.js', 'README.txt', ...readdirSync(join(approvedLxk, 'poses')).map((file) => join('poses', file))]) {
+  const a = readFileSync(join(approvedLxk, name)), b = readFileSync(join(lxk, name));
+  if (!a.equals(b)) throw new Error('LXK packaged file differs: ' + name);
+}
+for (const name of ['icon.png', 'icon.ico', 'tray.png', 'tray@2x.png', 'trayTemplate.png', 'trayTemplate@2x.png']) {
+  if (!readFileSync(join(ROOT, 'app', 'icons', name)).equals(readFileSync(join(packed, 'app', 'icons', name)))) throw new Error('Missing or incorrect Wolf icon: ' + name);
 }
 console.log(`native packages in ${relative(ROOT, packed)}: ${NATIVE.join(', ')}`);

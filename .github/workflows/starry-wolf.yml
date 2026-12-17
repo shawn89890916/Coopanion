@@ -1,7 +1,7 @@
 name: Starry Wolf — standalone candidates
 on:
   push:
-    branches: [review/starry-wolf-standalone]
+    branches: [review/starry-wolf-029]
   workflow_dispatch:
 permissions:
   contents: read
@@ -33,7 +33,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Check new profiles, retentions, all wolf assets and sandbox behavior
         run: |
-          pnpm exec vitest run tests/starry-wolf.test.js tests/starry-release.test.js tests/guide-language.test.ts tests/seed.test.ts
+          pnpm exec vitest run tests/starry-wolf.test.js tests/lxk-brand.test.js tests/starry-release.test.js tests/guide-language.test.ts tests/seed.test.ts
           pnpm exec vitest run --config vitest.worlds.config.ts tests/packs.test.ts tests/server.test.ts
       - run: pnpm run build:installer
         env:
@@ -60,17 +60,21 @@ jobs:
             cpu=arm64
             if [[ "$ARCH" == x64 ]]; then cpu=x86_64; fi
             lipo "$runtime" -verify_arch "$cpu"
+            icon="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIconFile' "$app/Contents/Info.plist")"
+            test -f "$app/Contents/Resources/$icon" || test -f "$app/Contents/Resources/$icon.icns"
             cp dist/Starry-Wolf-*-mac-"$ARCH".dmg candidate/
           fi
           test -f "$runtime"
           web="$root/node_modules/cortico-world-desktop-pet/web"
           test ! -e "$web/kitten" && test ! -e "$web/whale"
           diff -qr packages/cortico-world-desktop-pet/web/ruian-wolf "$web/ruian-wolf"
+          diff -qr packages/cortico-world-desktop-pet/web/lxk "$web/lxk"
+          diff -qr app/icons "$root/app/icons"
           if [[ "$ARCH" == "$(node -p process.arch)" ]]; then
             ELECTRON_RUN_AS_NODE=1 "$runtime" scripts/check-native.cjs "$root" "$ARCH"
           fi
           echo "https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA" > candidate/SOURCE-REVISION.txt
-          cp LICENSE STARRY-WOLF.md candidate/
+          cp LICENSE STARRY-WOLF.md CHANGELOG.md candidate/
           node -e "const fs=require('node:fs'),crypto=require('node:crypto'); for(const file of fs.readdirSync('candidate').filter(x=>/\.(zip|dmg)$/.test(x))) console.log(crypto.createHash('sha256').update(fs.readFileSync('candidate/'+file)).digest('hex')+'  '+file)" > candidate/SHA256SUMS
       - name: Launch a fresh desktop from the actual ZIP or disk image
         shell: bash

@@ -398,11 +398,13 @@ export interface PackProblem { dir: string; reason: string; loaded: boolean }
 export interface PackScan { packs: FigurePack[]; problems: PackProblem[] }
 
 /** The packs that ship with the World: directory and the URL path the pages load it from. */
-export const BUILTIN_PACKS: ReadonlyArray<{ dir: string; base: string }> = [
+type BuiltinPack = { dir: string; base: string; fallback?: boolean };
+export const BUILTIN_PACKS: ReadonlyArray<BuiltinPack> = [
   { dir: fileURLToPath(new URL('../web/coo/', import.meta.url)), base: '/web/coo/' },
   { dir: fileURLToPath(new URL('../web/ruian-wolf/', import.meta.url)), base: '/web/ruian-wolf/' },
   { dir: fileURLToPath(new URL('../web/whale/', import.meta.url)), base: '/web/whale/' },
   { dir: fileURLToPath(new URL('../web/kitten/', import.meta.url)), base: '/web/kitten/' },
+  { dir: fileURLToPath(new URL('../web/lxk/', import.meta.url)), base: '/web/lxk/', fallback: true },
 ];
 
 /** The built-in packs and those installed under `roots` (each subdirectory one pack); problems are worded in `language`. */
@@ -415,25 +417,30 @@ export function figurePacks(roots: readonly string[], language: Language = 'zh')
  * ship the World without a built-in pack's directory (the whale's): that pack is not there, and one
  * installed with its id loads in its place.
  */
-export function scanPacks(builtin: ReadonlyArray<{ dir: string; base: string }>, roots: readonly string[], t: PackText = petText().packs): PackScan {
+export function scanPacks(builtin: ReadonlyArray<BuiltinPack>, roots: readonly string[], t: PackText = petText().packs): PackScan {
   const packs: FigurePack[] = [];
   const problems: PackProblem[] = [];
-  const add = (dir: string, base: (id: string) => string, isBuiltin: boolean) => {
+  const add = (dir: string, base: (id: string) => string, isBuiltin: boolean, fallback = false) => {
     const skipped: string[] = [];
     const m = readManifest(dir, isBuiltin, skipped, t);
     if (typeof m === 'string') { problems.push({ dir, reason: m, loaded: false }); return; }
     const taken = packs.find((p) => p.id === m.id);
-    if (taken) { problems.push({ dir, reason: t.idTaken(m.id, taken.builtin), loaded: false }); return; }
+    if (taken) {
+      if (!fallback) problems.push({ dir, reason: t.idTaken(m.id, taken.builtin), loaded: false });
+      return;
+    }
     for (const reason of skipped) problems.push({ dir, reason, loaded: true });
     packs.push({ id: m.id, dir, base: base(m.id), builtin: isBuiltin, manifest: m });
   };
-  for (const b of builtin) if (existsSync(b.dir)) add(b.dir, () => b.base, true);
+  for (const b of builtin) if (!b.fallback && existsSync(b.dir)) add(b.dir, () => b.base, true);
   for (const root of roots) {
     if (!existsSync(root)) continue;
     for (const e of readdirSync(root, { withFileTypes: true })) {
       if (e.isDirectory()) add(join(root, e.name), (id) => `/packs/${id}/`, false);
     }
   }
+  // Optional catalog entries fill a gap; a user-imported copy is not silently upgraded or deleted.
+  for (const b of builtin) if (b.fallback && existsSync(b.dir)) add(b.dir, () => b.base, true, true);
   return { packs, problems };
 }
 

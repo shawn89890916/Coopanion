@@ -1,92 +1,47 @@
-/**
- * Renders Coo, the pet's own figure (web/coo/coo.js), into the app's icons and the default avatar:
- * app/icons/icon.png (512), icon.ico (16–256, PNG entries), tray.png (32), tray@2x.png (64),
- * trayTemplate.png (18) and trayTemplate@2x.png (36) for the macOS menu bar (the figure alone in
- * black: the menu bar tints a template image to its own color), and core/seed/avatar.png (512,
- * square, for the console to crop round).
- *
- * The figure is the dark-theme side of the mint palette (white body, mint eyes) on a dark
- * rounded tile, the way the pet looks on the desktop by default. Chromium rasterizes each size
- * separately, so small icons get their own hinting instead of a downscaled 512.
- *
- * Run: `pnpm run build:icons` (electron scripts/make-icons.cjs).
+/** Rebuild app icons from the licensed original Starry Wolf sprite (no generative redraw).
+ * ImageMagick 7, Node 22+, no network. The macOS menu bar uses a one-color alpha silhouette.
  */
-const { app, BrowserWindow } = require('electron');
-const { mkdirSync, writeFileSync } = require('node:fs');
+const { spawnSync } = require('node:child_process');
+const { mkdtempSync, readFileSync, writeFileSync, rmSync } = require('node:fs');
+const { tmpdir } = require('node:os');
 const { join } = require('node:path');
-const { pathToFileURL } = require('node:url');
-
-const ROOT = join(__dirname, '..');
-const ICONS = join(ROOT, 'app', 'icons');
-const COO = pathToFileURL(join(ROOT, 'packages', 'cortico-world-desktop-pet', 'web', 'coo', 'coo.js')).href;
-const TILE = '#0D1117', INK = '#FFFFFF', EYE = '#2FD59B';
-const ICO_SIZES = [16, 20, 24, 32, 40, 48, 64, 128, 256];
-const PREVIEW = process.argv.includes('--preview');
-
-/** One tile of `size` px: the figure centred, feet near the bottom; `round` is the corner radius ratio. */
-function tileHtml(markup, size, round) {
-  // the standing figure spans x 26–230 and y 26–256 in logo units; the view centres it with a margin
-  return `<div style="width:${size}px;height:${size}px;border-radius:${size * round}px;background:${TILE};display:grid;place-items:center;overflow:hidden">`
-    + `<svg viewBox="-37 -24 330 330" style="width:${size}px;height:${size}px;display:block">${markup}</svg></div>`;
+const root=join(__dirname,'..');
+const face=join(root,'packages/cortico-world-desktop-pet/web/ruian-wolf/pet_idle.png');
+const iconDir=join(root,'app','icons');
+const dir=mkdtempSync(join(tmpdir(),'starry-icons-'));
+function convert(args){
+ const r=spawnSync('magick',args,{encoding:'utf8'});
+ if(r.error||r.status!==0)throw r.error??Error(r.stderr);
 }
-
-app.whenReady().then(async () => {
-  const { mini, defaultSkin } = await import(COO);
-  const markup = mini('neutral', defaultSkin());
-  const win = new BrowserWindow({ width: 600, height: 600, show: false, transparent: true, backgroundColor: '#00000000', webPreferences: { offscreen: true } });
-  const css = `html,body{margin:0;background:transparent}.ink{stroke:${INK}}.inkf{fill:${INK}}.eye{stroke:${EYE}}`;
-  const shoot = async (size, round) => {
-    await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><style>${css}</style>${tileHtml(markup, size, round)}`)}`);
-    await new Promise((r) => setTimeout(r, 150));
-    return (await win.webContents.capturePage({ x: 0, y: 0, width: size, height: size })).toPNG();
-  };
-
-  /** The figure alone, black on transparent, `size` px square. */
-  const template = async (size) => {
-    const html = `<!doctype html><style>html,body{margin:0;background:transparent}.ink{stroke:#000}.inkf{fill:#000}.eye{stroke:#000}</style>`
-      + `<svg viewBox="-12 -12 280 280" style="width:${size}px;height:${size}px;display:block">${markup}</svg>`;
-    await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
-    await new Promise((r) => setTimeout(r, 150));
-    return (await win.webContents.capturePage({ x: 0, y: 0, width: size, height: size })).toPNG();
-  };
-  if (process.argv.includes('--template')) {
-    writeFileSync(join(ICONS, 'trayTemplate.png'), await template(18));
-    writeFileSync(join(ICONS, 'trayTemplate@2x.png'), await template(36));
-    app.quit();
-    return;
-  }
-
-  if (PREVIEW) {
-    writeFileSync(join(ROOT, 'scratch', 'icon-preview.png'), await shoot(512, 56 / 256));
-    writeFileSync(join(ROOT, 'scratch', 'icon-preview-32.png'), await shoot(32, 56 / 256));
-    app.quit();
-    return;
-  }
-  mkdirSync(ICONS, { recursive: true });
-  writeFileSync(join(ICONS, 'icon.png'), await shoot(512, 56 / 256));
-  writeFileSync(join(ICONS, 'tray.png'), await shoot(32, 56 / 256));
-  writeFileSync(join(ICONS, 'tray@2x.png'), await shoot(64, 56 / 256));
-  writeFileSync(join(ICONS, 'trayTemplate.png'), await template(18));
-  writeFileSync(join(ICONS, 'trayTemplate@2x.png'), await template(36));
-  const entries = [];
-  for (const size of ICO_SIZES) entries.push({ size, png: await shoot(size, 56 / 256) });
-  writeFileSync(join(ICONS, 'icon.ico'), ico(entries));
-  writeFileSync(join(ROOT, 'core', 'seed', 'avatar.png'), await shoot(512, 0));
-  console.log(`icons → ${ICONS}; avatar → core/seed/avatar.png`);
-  app.quit();
-});
-
-/** ICO container with PNG-compressed entries (Windows Vista and later). */
-function ico(entries) {
-  const head = Buffer.alloc(6 + 16 * entries.length);
-  head.writeUInt16LE(0, 0); head.writeUInt16LE(1, 2); head.writeUInt16LE(entries.length, 4);
-  let offset = head.length;
-  entries.forEach(({ size, png }, i) => {
-    const at = 6 + 16 * i;
-    head.writeUInt8(size >= 256 ? 0 : size, at); head.writeUInt8(size >= 256 ? 0 : size, at + 1);
-    head.writeUInt16LE(1, at + 4); head.writeUInt16LE(32, at + 6);
-    head.writeUInt32LE(png.length, at + 8); head.writeUInt32LE(offset, at + 12);
-    offset += png.length;
-  });
-  return Buffer.concat([head, ...entries.map((e) => e.png)]);
+function tile(size,out,round=true,mono=false){
+ const over=Math.round(size*.85);
+ const source=[face,'-crop','269x244+84+35','+repage','-resize',over+'x'+over];
+ if(mono){
+  convert([...source,'-background','none','-gravity','center','-extent',size+'x'+size,'-channel','RGB','-evaluate','set','0','+channel','PNG32:'+out]);
+ }else if(round){
+  const r=Math.round(size*.235);
+  convert(['-size',size+'x'+size,'xc:none','-fill','#392c4d','-stroke','none','-draw','roundrectangle 1,1 '+(size-2)+','+(size-2)+' '+r+','+r,
+   '(',...source,')','-gravity','center','-composite','PNG32:'+out]);
+ }else convert(['-size',size+'x'+size,'xc:#392c4d','(',...source,')','-gravity','center','-composite','PNG32:'+out]);
 }
+function ico(entries){
+ const head=Buffer.alloc(6+16*entries.length);
+ head.writeUInt16LE(1,2);head.writeUInt16LE(entries.length,4);
+ let offset=head.length;
+ entries.forEach(([size,data],i)=>{
+  const p=6+16*i;
+  head.writeUInt8(size===256?0:size,p);head.writeUInt8(size===256?0:size,p+1);
+  head.writeUInt16LE(1,p+4);head.writeUInt16LE(32,p+6);head.writeUInt32LE(data.length,p+8);head.writeUInt32LE(offset,p+12);
+  offset+=data.length;
+ });
+ return Buffer.concat([head,...entries.map(x=>x[1])]);
+}
+try{
+ tile(512,join(iconDir,'icon.png'));tile(32,join(iconDir,'tray.png'));tile(64,join(iconDir,'tray@2x.png'));
+ tile(18,join(iconDir,'trayTemplate.png'),true,true);tile(36,join(iconDir,'trayTemplate@2x.png'),true,true);
+ tile(512,join(root,'core','seed','avatar.png'),false);
+ const all=[16,20,24,32,40,48,64,128,256].map(n=>{
+  const path=join(dir,n+'.png');tile(n,path);return [n,readFileSync(path)];
+ });
+ writeFileSync(join(iconDir,'icon.ico'),ico(all));
+}catch(error){console.error(error);process.exitCode=1}finally{rmSync(dir,{recursive:true,force:true})}
