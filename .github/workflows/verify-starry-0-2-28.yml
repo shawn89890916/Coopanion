@@ -1,0 +1,109 @@
+name: Verify and promote Starry Wolf 0.2.28
+on:
+  push:
+    branches: [promote/starry-wolf-0.2.28-a6781da2b1]
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: starry-wolf-promotion-0.2.28
+  cancel-in-progress: false
+jobs:
+  verify-and-release:
+    if: github.repository == 'shawn89890916/Coopanion' && github.ref == 'refs/heads/promote/starry-wolf-0.2.28-a6781da2b1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      SOURCE: a6781da2b1756465a71f83b69b4476571a48237a
+      BUILD_RUN: '49971582004'
+      TAG: starry-wolf-0.2.28
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.SOURCE }}
+          submodules: recursive
+          persist-credentials: false
+      - name: Verify source, signed-off run, exact artifact IDs, digests, native boot and license files
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          test "$(git -C vendor/cortico rev-parse HEAD)" = ff80a1be12f7f4d0c8d7517b075c9b865b623e11
+          test "$(gh api repos/$GITHUB_REPOSITORY/branches/review%2Fstarry-wolf-standalone --jq .commit.sha)" = "$SOURCE"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN" > "$RUNNER_TEMP/run.json"
+          jq -e --arg source "$SOURCE" --arg repo "$GITHUB_REPOSITORY" '.head_repository.full_name==$repo and .head_sha==$source and .head_branch=="review/starry-wolf-standalone" and .path==".github/workflows/starry-wolf.yml" and .event=="push" and .conclusion=="success"' "$RUNNER_TEMP/run.json"
+          mkdir release-files
+          while read -r id digest os platform arch file binary; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --arg name "Starry-Wolf-$platform-$arch" --arg run "$BUILD_RUN" --arg sha "$SOURCE" --arg digest "sha256:$digest" '.name==$name and .digest==$digest and .expired==false and (.workflow_run.id|tostring)==$run and .workflow_run.head_sha==$sha'
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$RUNNER_TEMP/$id.zip"
+            echo "$digest  $RUNNER_TEMP/$id.zip" | sha256sum --check -
+            mkdir "$RUNNER_TEMP/$id"
+            unzip -q "$RUNNER_TEMP/$id.zip" "$file" LICENSE STARRY-WOLF.md SOURCE-REVISION.txt SHA256SUMS SMOKE.txt -d "$RUNNER_TEMP/$id"
+            (
+              cd "$RUNNER_TEMP/$id"
+              test "$(cat SOURCE-REVISION.txt)" = "https://github.com/$GITHUB_REPOSITORY/tree/$SOURCE"
+              cmp LICENSE "$GITHUB_WORKSPACE/LICENSE"
+              cmp STARRY-WOLF.md "$GITHUB_WORKSPACE/STARRY-WOLF.md"
+              test "$(sha256sum "$file")" = "$(cat SHA256SUMS)"
+              echo "$binary  $file" | sha256sum --check -
+              sed 's/^Fresh app startup verified: //' SMOKE.txt | jq -e --arg os "$os" --arg arch "$arch" '.os==$os and .arch==$arch and .connected==true and .inWindow==true and .onDesktop==true and .selected=="ruian-wolf" and .renderedFigure=="ruian-wolf"'
+              cp "$file" "$GITHUB_WORKSPACE/release-files/"
+              cat SMOKE.txt >> "$GITHUB_WORKSPACE/release-files/NATIVE-CHECKS.txt"
+            )
+          done <<'BUILDS'
+          17079156577 7a6d5000f45f24733773f0da2af8ed0fbe250b16f40b0f0c6c02235eae90f689 win32 win x64 Starry-Wolf-0.2.28-win-x64-portable.zip 326b9e765af84f2cb9a14c736946b271c8671a525f6789650f6ba8bc8586bc95
+          17079190515 8ad524a9a8b9057f6a24db3ccfa057a160956017e67cb656af43831b018df92a darwin mac arm64 Starry-Wolf-0.2.28-mac-arm64.dmg ee03ef5b32c03c5d11d0c19e34ae5cd2373ff6deadc945fd2dde44d0593e29e1
+          17079177516 ad9caa35a0e5c88f73c34321165bdb931914ae7c963252fc580fdb431583c9cd darwin mac x64 Starry-Wolf-0.2.28-mac-x64.dmg 9aa0e6c1cdad928d2d2f87ee459263cabc7710c2eddb34f6b956d822188d8694
+          BUILDS
+          test "$(wc -l <release-files/NATIVE-CHECKS.txt)" = 3
+      - name: Include the complete matching build source, vendor and notices without optional third-party textures
+        shell: bash
+        run: |
+          set -euo pipefail
+          wolf=packages/cortico-world-desktop-pet
+          mkdir source
+          git archive HEAD -- . ":(exclude)$wolf/web/whale" ":(exclude)$wolf/web/kitten" ":(exclude)$wolf/web/speech/zh.ogg" ":(exclude)$wolf/web/speech/zh.json" ":(exclude)$wolf/examples" ":(exclude)image" ":(exclude)docs/images" | tar xf - -C source
+          mkdir -p source/vendor/cortico
+          git -C vendor/cortico archive HEAD | tar xf - -C source/vendor/cortico
+          test -f source/vendor/cortico/LICENSE
+          test -f source/LICENSE
+          test -f "source/$wolf/web/ruian-wolf/ASSET-PROVENANCE.md"
+          test ! -e "source/$wolf/web/whale"
+          test ! -e "source/$wolf/web/kitten"
+          printf '%s\n' 'This archive includes the complete build inputs for this edition and its pinned Cortico submodule. The optional upstream whale, kitten, third-party voice bank and promotional screenshots are excluded. All tests requiring those original fixtures run in the corresponding git checkout, not this source-only archive.' > source/SOURCE-NOTES.txt
+          printf 'https://github.com/%s/tree/%s\n' "$GITHUB_REPOSITORY" "$SOURCE" > source/SOURCE-REVISION.txt
+          mv release-files/NATIVE-CHECKS.txt source/
+          tar czf release-files/Starry-Wolf-0.2.28-source.tar.gz -C source .
+          (cd release-files; sha256sum Starry-Wolf-* > SHA256SUMS; sha256sum --check SHA256SUMS)
+      - name: Publish only a verified new draft at the tested commit
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$TAG --jq 'length')" = 0
+          if gh release view "$TAG" >/dev/null 2>&1; then exit 1; fi
+          cat > "$RUNNER_TEMP/notes.md" <<'NOTES'
+          首次打开就是星星小狼。独立桌宠不需要安装灵动岛，也不需要另行导入形象。聊天需要自行连接模型。独立版本不会读取原版的个人资料，不包含灵动岛停靠联动。
+
+          **Windows x64**：解压 ZIP 后运行 Starry Wolf.exe，程序未签名。**macOS 13+**：按芯片选择 arm64 或 x64 磁盘映像，将应用拖入应用程序。仅临时签名，未经 Apple 公证，系统可能拦截。请先核对来源和 SHA256。之后的版本可由设置提示手动下载。
+
+          Launch directly as Starry Wolf without installing Island or a skin pack. AI replies require your own provider. Profiles are separate from Coopanion. This edition does not dock to Island.
+
+          **Windows x64**: unzip and open Starry Wolf.exe (unsigned). **macOS 13+**: use the arm64 or x64 image for your processor and drag the app to Applications. Ad hoc signed only, not Apple notarized; macOS may block opening. Verify source and SHA256 before use. Updates are manual.
+
+          Independent derivative of Pal-AI-Lab/Coopanion v0.2.28, not an upstream release. AGPL-3.0-or-later. The matching source archive contains LICENSE, STARRY-WOLF.md and NATIVE-CHECKS.txt.
+          NOTES
+          printf '\n[Exact source / 对应源码](https://github.com/%s/tree/%s)\n' "$GITHUB_REPOSITORY" "$SOURCE" >> "$RUNNER_TEMP/notes.md"
+          gh release create "$TAG" --target "$SOURCE" --title "Starry Wolf 0.2.28 · 星星小狼" --notes-file "$RUNNER_TEMP/notes.md" --draft release-files/*
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" | jq -e --arg tag "$TAG" '.[] | select(.tag_name==$tag and .draft==true)' > "$RUNNER_TEMP/draft.json"
+          jq -e --arg sha "$SOURCE" '(.target_commitish // .targetCommitish)==$sha and (.draft // .isDraft)==true' "$RUNNER_TEMP/draft.json"
+          for f in release-files/*; do
+            digest="sha256:$(sha256sum "$f" | cut -d' ' -f1)"
+            jq -e --arg name "$(basename "$f")" --arg digest "$digest" '.assets | any(.name==$name and .digest==$digest)' "$RUNNER_TEMP/draft.json"
+          done
+          gh release edit "$TAG" --draft=false --latest
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha | grep -Fx "$SOURCE"
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name | grep -Fx "$TAG"
