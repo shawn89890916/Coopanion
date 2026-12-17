@@ -47,6 +47,23 @@ try {
         assert.equal(readFileSync(guider,'utf8'), guideBefore);
         await checkPackagedWalk(profile, url, skin.figure);
         console.log('0.2.30 -> 0.2.31 Windows profile verified:', JSON.stringify({ skin:after.skin.figure, scale:after.window.scale }));
+        const petURL = new URL(dressUrl);
+        assert.equal(petURL.hostname, '127.0.0.1');
+        for (const target of ['lxk','ruian-wolf']) {
+          const pick = await fetch(new URL('/api/skin', petURL), {
+            method:'POST', headers:{'content-type':'application/json',origin:petURL.origin},
+            body:JSON.stringify({skin:{figure:target}}), signal:AbortSignal.timeout(4000),redirect:'error',
+          });
+          assert.ok(pick.ok, 'Native wardrobe accepted ' + target);
+          let ready = null;
+          for(let poll=0;poll<40;poll++){
+            const cur=await (await query()).json();
+            if(cur.skin?.figure===target && cur.renderedFigure===target && cur.inWindow){ready=cur;break;}
+            await sleep(220);
+          }
+          assert.ok(ready, 'Upgraded executable rendered ' + target);
+          await checkPackagedWalk(profile,ready.url,target);
+        }
         process.exitCode=0;
         break;
       }

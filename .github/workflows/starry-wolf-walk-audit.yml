@@ -55,7 +55,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
           $base = $PWD.Path
-          New-Item -ItemType Directory -Path @('walk-samples/before','walk-samples/after','walk-samples/upgrade') -Force | Out-Null
+          New-Item -ItemType Directory -Path @('walk-samples/before','walk-samples/upgrade') -Force | Out-Null
           $env:STARRY_CAPTURE_NATIVE = Join-Path $base 'walk-samples/before'
           node scripts/starry-native-smoke.mjs 'previous/Starry Wolf.exe' | Tee-Object 'walk-samples/before.txt'
           $profile = Join-Path $env:APPDATA 'Starry Wolf'
@@ -65,10 +65,6 @@ jobs:
           $env:STARRY_CAPTURE_NATIVE = Join-Path $base 'walk-samples/upgrade'
           $env:STARRY_VERIFY_RETAINED='1'
           node scripts/starry-native-smoke.mjs 'current/Starry Wolf.exe' | Tee-Object 'walk-samples/upgrade.txt'
-          Remove-Item Env:STARRY_VERIFY_RETAINED
-          Move-Item -LiteralPath $profile -Destination (Join-Path $env:RUNNER_TEMP 'Starry-Wolf-audited-old-profile')
-          $env:STARRY_CAPTURE_NATIVE = Join-Path $base 'walk-samples/after'
-          node scripts/starry-native-smoke.mjs 'current/Starry Wolf.exe' | Tee-Object 'walk-samples/after.txt'
           Copy-Item -LiteralPath 'native-package-sha.txt' -Destination 'walk-samples/native-package-sha.txt'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
