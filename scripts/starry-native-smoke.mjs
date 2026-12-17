@@ -6,7 +6,7 @@ import { basename, join, resolve } from 'node:path';
 import { strict as assert } from 'node:assert';
 import { setTimeout as sleep } from 'node:timers/promises';
 assert.equal(process.env.GITHUB_ACTIONS, 'true');
-assert.equal(process.env.RUNNER_ENVIRONMENT, 'github-hosted');
+assert.equal(process.env.STARRY_RUNNER, 'github-hosted');
 assert.equal(process.env.GITHUB_REPOSITORY, 'shawn89890916/Coopanion');
 assert.ok(['darwin', 'win32'].includes(process.platform));
 const exe = resolve(process.argv[2]);
@@ -35,7 +35,7 @@ try {
       if (connected && inWindow && onDesktop && renderedFigure === 'ruian-wolf' && skin?.figure === 'ruian-wolf') {
         const settings = JSON.parse(readFileSync(config, 'utf8'));
         assert.equal(settings.worlds['desktop-pet'].skin.figure, 'ruian-wolf');
-        console.log('Fresh app startup verified: ' + JSON.stringify(observed));
+        console.log('Fresh app startup verified: ' + JSON.stringify({ os: process.platform, arch: process.arch, ...observed }));
         process.exitCode = 0;
         break;
       }
