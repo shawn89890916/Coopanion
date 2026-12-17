@@ -30,7 +30,9 @@ it('uses the original wolf brand in the rail and a multi-resolution shell asset'
  expect(starryBrandName('zh-Hant')).toBe('星星小狼');
  expect(starryBrandName('en')).toBe('Starry Wolf');
  const { document }=new JSDOM().window;
- const node=sidebarBrand(document,new AbortController().signal);
+ const life=new AbortController();
+ const node=sidebarBrand(document,life.signal);
+ life.abort();
  expect(node.getAttribute('aria-label')).toBe(node.textContent);
  expect(node.querySelector('image')?.getAttribute('href')).toBe('starry-wolf.png');
  const ico=readFileSync(join(root,'app/icons/icon.ico'));

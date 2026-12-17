@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LANGUAGE } from '../console/base/language.ts';
+import { starryBrandName } from '../console/starry-brand.ts';
 import { sidebarBrand } from '../console/rail/brand.ts';
 
 let life;
@@ -20,7 +22,7 @@ function mount() {
 }
 const hat = (brand) => brand.querySelector('.companion-brand-hat');
 
-describe('Christmas wordmark', () => {
+describe('The Starry Wolf mark and its seasonal accent', () => {
   it.each([
     [2026, 11, 24, false],
     [2026, 12, 23, false],
@@ -33,7 +35,8 @@ describe('Christmas wordmark', () => {
     vi.setSystemTime(new Date(year, month - 1, day, 0, 0, 0));
     const brand = mount();
     expect(Boolean(hat(brand))).toBe(visible);
-    expect(brand.getAttribute('aria-label')).toBe('Coopanion');
+    expect(brand.getAttribute('aria-label')).toBe(starryBrandName(LANGUAGE));
+    expect(brand.querySelector('.companion-brand image')?.getAttribute('href')).toBe('starry-wolf.png');
     if (visible) expect(hat(brand).parentElement).toBe(brand.querySelector('.companion-brand'));
   });
 

@@ -1501,7 +1501,7 @@ describe('World library and catalog', () => {
     ctx.router.navigate(['world']); window.dispatchEvent(new HashChangeEvent('hashchange')); await flush();
     const remove = [...root.querySelectorAll('.world-blade')].find(item => item.dataset.key === 'world:builtin').querySelector('.iobtn-remove');
     expect(remove.getAttribute('aria-disabled')).toBe('true');
-    expect(remove.title).toBe('随 Coopanion 提供，不能单独删除。');
+    expect(remove.title).toBe('随 星星小狼 提供，不能单独删除。');
     remove.click(); await flush();
     expect(document.querySelector('.modal')).toBeNull();
   });
