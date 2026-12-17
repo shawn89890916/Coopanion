@@ -58,6 +58,8 @@ const AUTO_UPDATE_KEY = 'companion.autoUpdate';
 /** Whether the Chat page shows its context ring (features/chat/context.ts), in the `companion` group; off by default. */
 const RING_KEY = 'companion.contextRing';
 /** The app language: a key of the `companion` group, its choices from the Core. */
+import { LANGUAGE } from '../../base/language.ts';
+import { macUpdate } from '../../../core/i18n/starry-update.ts';
 const LANGUAGE_KEY = 'language';
 const LANGUAGE_OPTIONS = '/api/config/options/coopanion.language';
 /** The bot's name: a key of Core's own group; cleared, it is Coopanion's default (DISPLAY_NAME in core/seed.ts). */
@@ -176,7 +178,8 @@ async function mount(ctx: PageContext): Promise<void> {
   void invokePanel<{ defaultUser?: string }>(PET_PAGE, 'pet', 'state', [], opts).then((s) => { if (s?.defaultUser) user.placeholder = s.defaultUser; }).catch(() => {});
   const botName = ui.input();
   botName.placeholder = DEFAULT_NAME;
-  const autoUpdate = ui.checkbox(S.autoUpdate, { onChange: (on) => void save(AUTO_UPDATE_KEY, on, STATS_GROUP, autoUpdate.el) });
+  const macDownload = root.ownerDocument.defaultView?.coopanionWindow?.platform === 'darwin' ? macUpdate(LANGUAGE) : null;
+  const autoUpdate = ui.checkbox(macDownload?.title ?? S.autoUpdate, { onChange: (on) => void save(AUTO_UPDATE_KEY, on, STATS_GROUP, autoUpdate.el) });
   const roam = ui.segmented([
     { value: 'free', label: S.roamFree }, { value: 'calm', label: S.roamCalm }, { value: 'off', label: S.roamOff },
   ], { size: 'sm', onSelect: (v) => void save(KEYS.roam, v, GROUP, roam.el) });
@@ -486,7 +489,7 @@ async function mount(ctx: PageContext): Promise<void> {
   overTaskbarRow.hidden = true;
   const hideFromCaptureRow = row(S.hideFromCaptureLabel, hideFromCapture.el, [S.hideFromCaptureHint, S.hideFromCaptureNvidiaHint]);
   hideFromCaptureRow.hidden = true;
-  const autoUpdateRow = row(S.autoUpdateLabel, autoUpdate.el, S.autoUpdateHint);
+  const autoUpdateRow = row(macDownload?.title ?? S.autoUpdateLabel, autoUpdate.el, macDownload?.description ?? S.autoUpdateHint);
   autoUpdateRow.hidden = true;
   // the app's login item, read and written through the window's preload; absent in a browser and in a build that is not packaged
   const loginItem = root.ownerDocument.defaultView?.coopanionWindow?.loginItem;

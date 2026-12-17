@@ -77,6 +77,7 @@ import type { Cormini } from '../vendor/cortico/bots/cormini/persona/persona.ts'
 import type { contextStageConfigGroup } from '../vendor/cortico/bots/cormini/persona/config.ts';
 import type { CorminiConfig } from '../vendor/cortico/bots/cormini/index.ts';
 import { crashFields, describeEndpoint, publicExtensionName, Telemetry, type Counter } from './telemetry.ts';
+import { macUpdate } from './i18n/starry-update.ts';
 import { AUTO_UPDATE_DEFAULT, autoUpdateProperties, watchAutoUpdate, type UpdateConfig } from './update-settings.ts';
 
 /** The active endpoint's key is set in the process environment or the endpoint's `.env`; a ChatGPT plan's endpoint is signed in. */
@@ -297,8 +298,9 @@ function sayUpdates(config: CoreConfig, pet: () => DesktopPetWorld | null, guidi
     const step = pending;
     pending = null;
     const s = S();
+    const mac = process.platform === 'darwin' ? macUpdate(appLanguage(config.language)) : null;
     const [text, options] = step.phase === 'downloading' ? [s.downloading(step.version), [{ label: s.ok, primary: true }, { label: s.trouble, hover: s.githubByHand }]]
-      : step.phase === 'ready' ? [s.ready(step.version), [{ label: s.install, primary: true }, { label: s.later }]]
+      : step.phase === 'ready' ? [mac ? 'v' + step.version + ' · ' + mac.description : s.ready(step.version), [{ label: mac?.reveal ?? s.install, primary: true }, { label: s.later }]]
         : [s.failed(step.version, step.reason ?? '?'), [{ label: s.github, primary: true }, { label: s.gotIt }]];
     dialog?.close();
     const shown = p.dialog({ text, actions: [step.phase === 'failed' ? 'sad' : 'happy'], closable: true, input: { kind: 'buttons', options } });

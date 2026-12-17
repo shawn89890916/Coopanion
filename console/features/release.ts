@@ -2,6 +2,8 @@
  * other builds check GitHub. Steam manages its own updates.
  */
 import { APP_CHANNEL, APP_VERSION } from '../app-version.ts';
+import { LANGUAGE } from '../base/language.ts';
+import { macUpdate } from '../../core/i18n/starry-update.ts';
 import { S } from './strings.ts';
 
 const REPO_URL = 'https://github.com/shawn89890916/Coopanion';
@@ -12,7 +14,7 @@ export interface UpdateStep { phase: 'downloading' | 'ready' | 'failed'; version
 declare global {
   interface Window {
     /** 只在能自己更新的版本里有:上一步(还没有就是 null),以及订阅之后每一步、返回退订。 */
-    coopanionUpdate?: { step(): UpdateStep | null; onStep(listener: (step: UpdateStep | null) => void): () => void };
+    coopanionUpdate?: { apply?(): void; step(): UpdateStep | null; onStep(listener: (step: UpdateStep | null) => void): () => void };
   }
 }
 const RELEASE_API = 'https://api.github.com/repos/shawn89890916/Coopanion/releases/latest';
@@ -77,6 +79,16 @@ function hint(doc: Document, text: string, detail: string, href?: string): HTMLE
 
 function stepHint(doc: Document, { phase, version }: UpdateStep): HTMLElement {
   if (phase === 'failed') return hint(doc, S.updateFailedShort(version), S.updateFailed(version), RELEASES_URL);
+  if (phase === 'ready' && doc.defaultView?.coopanionUpdate?.apply) {
+    const button = doc.createElement('button');
+    button.className = 'release-hint';
+    button.type = 'button';
+    const mac = doc.defaultView.coopanionWindow?.platform === 'darwin' ? macUpdate(LANGUAGE) : null;
+    button.textContent = mac ? 'v' + version + ' · ' + mac.reveal : S.updateReadyShort(version);
+    button.title = mac?.description ?? S.updateReady(version);
+    button.onclick = () => doc.defaultView?.coopanionUpdate?.apply?.();
+    return button;
+  }
   return phase === 'downloading'
     ? hint(doc, S.updateDownloadingShort(version), S.updateDownloading(version))
     : hint(doc, S.updateReadyShort(version), S.updateReady(version));

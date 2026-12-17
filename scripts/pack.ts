@@ -22,7 +22,7 @@
  * installer (`dist/win-unpacked`, `dist/linux-unpacked`), which Steam installs and updates, carrying
  * steamworks.js for the Workshop (app/steam.cjs) and without the whale pack, which goes out through the Workshop.
  * steamworks.js has x64 libraries only. `COOPANION_CHANNEL=portable` (Windows) builds the portable zip,
- * `dist/Coopanion-<version>-win-<arch>-portable.zip`: the app directory to unpack anywhere, without the updater.
+ * `dist/Coopanion-<version>-win-<arch>-portable.zip`: the app directory with optional signed updates.
  * The channel and app id go into the app's package.json as `coopanion` (app/main.cjs).
  */
 import { createHash } from 'node:crypto';
@@ -68,7 +68,7 @@ const WORKSPACE = ['cortico-world-desktop-pet', 'cortico-provider-coo'];
  */
 const DEPS: Record<string, string> = {
   express: '^4.22.3', ws: '^8.21.3', undici: '7.29.1', tsx: '^4.23.15', pnpm: '11.28.6',
-  ...STEAM ? { 'steamworks.js': '0.4.0' } : PORTABLE ? {} : { 'electron-updater': '^6.8.9' },
+  ...STEAM ? { 'steamworks.js': '0.4.0' } : PORTABLE ? { '@electron-internal/extract-zip': '1.0.5' } : { 'electron-updater': '^6.8.9' },
 };
 for (const name of WORKSPACE) {
   const pkg = JSON.parse(readFileSync(join(ROOT, 'packages', name, 'package.json'), 'utf8')) as { dependencies?: Record<string, string> };

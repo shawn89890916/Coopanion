@@ -14,8 +14,7 @@
  * A build is for one channel, `coopanion.channel` in the app's package.json (scripts/pack.ts): `github`
  * (the default) updates itself from the GitHub releases; `steam` is installed and updated by Steam, does
  * not run the updater, and reads figure packs from the Steam Workshop (`steam.cjs`); `portable` is the
- * Windows zip, which runs from wherever it is unpacked, writes nothing outside its folder but its login item,
- * and is updated by hand.
+ * Windows zip. Signed updates keep the original executable as the portable launcher.
  *
  * Every file the app writes lives under one data directory: on Windows `data\` beside the program when
  * packaged, or for the installed build the data an earlier start used when the program has none beside it
@@ -246,8 +245,10 @@ const { configuredLanguage, systemLanguage, textOf } = require('./i18n/index.cjs
 const { RELEASES_URL, canUpdate, startUpdater } = require('./updater.cjs');
 const { takeInstallerFailure } = require('./installer-events.cjs');
 const { watchRenderer } = require(require.resolve('cortico-world-desktop-pet/host/renderer-gone.cjs'));
-/** Steam updates its build, and the portable one is updated by hand: only the others run the updater. */
-const SELF_UPDATE = !STEAM && !PORTABLE && canUpdate();
+const starry = require('./starry-updater.cjs');
+const signedTarget = app.isPackaged && !STEAM && ((PORTABLE && WIN && process.arch === 'x64') || (MAC && ['x64','arm64'].includes(process.arch)));
+const updateKey = signedTarget && starry.pinnedKey();
+const SELF_UPDATE = !!updateKey || (!STEAM && !PORTABLE && canUpdate());
 
 const userData = app.getPath('userData');
 const shimDir = join(__dirname, 'shims');
@@ -585,7 +586,7 @@ const loginItem = {
     : LOGIN_NAME ? app.getLoginItemSettings().launchItems.some((item) => item.name === LOGIN_NAME)
       : app.getLoginItemSettings({ args: LOGIN_ARGS }).openAtLogin),
   set(on) {
-    if (!LINUX) { app.setLoginItemSettings({ openAtLogin: on, args: LOGIN_ARGS, ...LOGIN_NAME ? { name: LOGIN_NAME } : {} }); return; }
+    if (!LINUX) { app.setLoginItemSettings({ openAtLogin: on, args: LOGIN_ARGS, ...LOGIN_NAME ? { name: LOGIN_NAME, path: PORTABLE ? starry.launcher(process.execPath) : process.execPath } : {} }); return; }
     if (!on) { rmSync(AUTOSTART, { force: true }); return; }
     const exe = process.env.APPIMAGE || process.execPath;
     mkdirSync(dirname(AUTOSTART), { recursive: true });
@@ -681,6 +682,7 @@ function buildTray() {
 }
 
 core.on('ready', ({ language: next }) => {
+  if (updateKey && WIN) void starry.acknowledge(process.execPath, app.getVersion(), updateKey).catch(() => {});
   followLanguage(next);
   if (clickThrough) void setClickThrough(true);
   // A restarted Core brings the window back to the page it showed (the World page it was restarted from).
@@ -699,7 +701,9 @@ core.on('language', followLanguage);
 core.on('auto-update', (enabled) => {
   if (!SELF_UPDATE) return;
   if (updater) { updater.setEnabled(enabled); return; }
-  updater = startUpdater({
+  const start = updateKey ? starry.standalone : startUpdater;
+  updater = start({
+    app, shell, key: updateKey, fetch: require('electron').net.fetch,
     logDir: join(userData, 'logs'),
     enabled,
     tell: (step) => {
@@ -710,10 +714,15 @@ core.on('auto-update', (enabled) => {
   });
 });
 // Stop the Core and remove the tray icon before the installer takes over.
-core.on('update-install', () => {
+function applyUpdate() {
   if (!updater?.hasUpdate()) return;
+  if (MAC && updateKey) { void updater.reveal(); return; }
   restartAfterUpdate = true;
   app.quit();
+}
+core.on('update-install', applyUpdate);
+ipcMain.on('settings:apply-update', (event) => {
+  if (event.sender === settings?.webContents && event.senderFrame === event.sender.mainFrame) applyUpdate();
 });
 core.on('releases', () => void shell.openExternal(RELEASES_URL));
 // the ChatGPT sign-in page the introduction sends to the system browser; no other address is opened
@@ -793,7 +802,15 @@ ipcMain.on('settings:login-item', (e, on) => {
 });
 ipcMain.on('settings:update', (e) => { e.returnValue = { auto: SELF_UPDATE, step: updateLine() }; });
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
+  if (updateKey && WIN && starry.launcher(process.execPath) === process.execPath && existsSync(starry.stateDir(process.execPath))) {
+    const next = await starry.nextLaunch(process.execPath,app.getVersion(),updateKey).catch(() => null);
+    if (next) {
+      app.relaunch({execPath:next,args:process.argv.includes('--background') ? ['--background'] : []});
+      app.exit(0);
+      return;
+    }
+  }
   const settingsSession = session.fromPartition(SETTINGS_PARTITION);
   settingsSession.protocol.handle('http', serveWindow);
   keepRemoteOut(settingsSession);

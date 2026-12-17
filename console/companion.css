@@ -53,7 +53,8 @@ body.companion-sidebar:has(> .modal, > .extension-lightbox[open]) .companion-tit
 .companion-update { min-width: 0; }
 .companion-update:empty { display: none; }
 .companion-update .release-hint { display: block; overflow: hidden; text-overflow: ellipsis; color: var(--ink-soft); app-region: no-drag; }
-.companion-update a.release-hint { color: var(--accent); }
+.companion-update a.release-hint, .companion-update button.release-hint { color: var(--accent); }
+.companion-update button.release-hint { padding: 0; border: 0; background: none; font: inherit; cursor: pointer; }
 .companion-sidebar-chevron { transform-origin: 15px 12px; transition: transform var(--rail-motion); }
 .companion-sidebar-toggle[aria-expanded="false"] .companion-sidebar-chevron { transform: rotate(180deg); }
 #rail {

@@ -2,6 +2,8 @@
 
 Independent Coopanion fork. Starry Wolf is built in and appears on first launch. **[Installation, source and changes](STARRY-WOLF.md)**. The original guide below describes upstream downloads, profiles and updates, not this edition.
 
+Windows checks for signed updates and uses the verified copy on next launch. On Mac, open the downloaded disk image in Finder and drag Starry Wolf to Applications. Disable automatic downloads in **Habits → General**.
+
 ---
 
 <!-- Owner: app/main.cjs, core/companion.ts, console/index.ts. -->

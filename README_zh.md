@@ -2,6 +2,8 @@
 
 Coopanion 独立修改版，首次打开即显示星星小狼。**[安装、源码与更新说明](STARRY-WOLF.md)**。下方保留上游文档；其中的下载、资料目录与更新方式不适用于本版。
 
+Windows 自动下载并验证更新，下次启动时生效。Mac 版下载后，在访达中打开安装包，把星星小狼拖入「应用程序」替换旧版。可在「习惯 → 通用」关闭自动更新。
+
 ---
 
 <!-- Owner: app/main.cjs, core/companion.ts, console/index.ts. -->

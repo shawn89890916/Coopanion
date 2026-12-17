@@ -28,6 +28,7 @@ try {
 
 if (ipcRenderer.sendSync('settings:update').auto) {
   contextBridge.exposeInMainWorld('coopanionUpdate', {
+    apply: () => ipcRenderer.send('settings:apply-update'),
     step: () => ipcRenderer.sendSync('settings:update').step,
     onStep: (listener) => {
       const handler = (_e, step) => listener(step);

@@ -42,6 +42,9 @@ importers:
       '@codemirror/view':
         specifier: ^6.43.12
         version: 6.43.12
+      '@electron-internal/extract-zip':
+        specifier: 1.0.5
+        version: 1.0.5
       '@tailwindcss/cli':
         specifier: ^4.3.3
         version: 4.3.3

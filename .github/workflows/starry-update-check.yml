@@ -1,0 +1,48 @@
+name: Starry Wolf — isolated update rehearsal
+on:
+  push:
+    branches: [review/starry-autoupdate]
+permissions:
+  contents: read
+concurrency:
+  group: starry-update-rehearsal
+  cancel-in-progress: true
+jobs:
+  verify:
+    if: github.repository == 'shawn89890916/Coopanion'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-15, macos-15-intel]
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - run: corepack enable
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec vitest run tests/starry-auto.test.js tests/updater.test.js tests/update-settings.test.ts
+      - name: Build disposable update target with an ephemeral test key
+        env:
+          STARRY_RUNNER: ${{ runner.environment }}
+        run: |
+          node scripts/starry-update-smoke.mjs prepare
+          pnpm run build:installer
+      - name: Build prior test copy with offline release responses
+        env:
+          STARRY_RUNNER: ${{ runner.environment }}
+        run: |
+          node scripts/starry-update-smoke.mjs prior
+          pnpm run build:installer
+      - name: Exercise packaged updater with a visible running pet
+        env:
+          STARRY_RUNNER: ${{ runner.environment }}
+        run: node scripts/starry-update-smoke.mjs verify
