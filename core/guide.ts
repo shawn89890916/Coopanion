@@ -43,7 +43,7 @@ import { connectChatGPT, connectVendor, currentConnection, type Connection, type
 import { signInReason } from 'cortico-provider-coo/src/strings.ts';
 import { coreText } from './i18n/index.ts';
 import type { ModelLanguage } from './language.ts';
-import { starryBrandName } from '../console/starry-brand.ts';
+import { starryBrandName } from './starry-brand.ts';
 import { PERSONAS, applyPersona, personaOf, type PersonaId } from './seed.ts';
 
 const PET_GROUP = 'world:desktop-pet';

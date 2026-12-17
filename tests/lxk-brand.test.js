@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
 import { figurePacks } from '../packages/cortico-world-desktop-pet/src/packs.ts';
-import { starryBrandName } from '../console/starry-brand.ts';
+import { starryBrandName } from '../core/starry-brand.ts';
 import { sidebarBrand } from '../console/rail/brand.ts';
 
 const root=fileURLToPath(new URL('../',import.meta.url)), pack=join(root,'packages/cortico-world-desktop-pet/web/lxk');

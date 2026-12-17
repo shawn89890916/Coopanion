@@ -1,6 +1,6 @@
 import { LANGUAGE } from '../base/language.ts';
 import { brandMark, christmasHat } from '../base/ui/icons.ts';
-import { starryBrandName } from '../starry-brand.ts';
+import { starryBrandName } from '../../core/starry-brand.ts';
 
 /** The settings rail uses the same original Starry Wolf mark as the installed app. */
 export function sidebarBrand(doc: Document, signal: AbortSignal): HTMLDivElement {

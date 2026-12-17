@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LANGUAGE } from '../console/base/language.ts';
-import { starryBrandName } from '../console/starry-brand.ts';
+import { starryBrandName } from '../core/starry-brand.ts';
 import { sidebarBrand } from '../console/rail/brand.ts';
 
 let life;

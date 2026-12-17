@@ -198,7 +198,7 @@ if (missing.length > 0) {
 }
 const web = join(packed, 'node_modules', 'cortico-world-desktop-pet', 'web');
 for (const dir of ['whale', 'kitten']) if (existsSync(join(web, dir))) throw new Error('Unexpected artwork: ' + dir);
-for (const file of ['LICENSE', 'STARRY-WOLF.md']) if (!existsSync(join(packed, file))) throw new Error('Missing notice: ' + file);
+for (const file of ['LICENSE', 'STARRY-WOLF.md', 'core/starry-brand.ts']) if (!existsSync(join(packed, file))) throw new Error('Missing notice: ' + file);
 for (const file of ['figure.json', 'figure.js', 'wolf-motion.js', 'pet_idle.png', 'wolf-happy.webp']) {
   if (!existsSync(join(web, 'ruian-wolf', file))) throw new Error('Missing Starry Wolf asset: ' + file);
 }
