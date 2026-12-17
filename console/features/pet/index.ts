@@ -54,9 +54,7 @@ import { bubblePreview } from './bubble-preview.ts';
 const GROUP = 'world:desktop-pet';
 const SOUND_GROUP = 'world:desktop-pet:sound';
 const STATS_GROUP = 'companion';
-const STATS_KEY = 'companion.telemetry';
 const AUTO_UPDATE_KEY = 'companion.autoUpdate';
-const STATS_DOC = 'https://github.com/Pal-AI-Lab/Coopanion/blob/main/docs/TELEMETRY.md';
 /** Whether the Chat page shows its context ring (features/chat/context.ts), in the `companion` group; off by default. */
 const RING_KEY = 'companion.contextRing';
 /** The app language: a key of the `companion` group, its choices from the Core. */
@@ -438,13 +436,6 @@ async function mount(ctx: PageContext): Promise<void> {
   }
   const typeKey = keyRow('setTypeKey', { on: S.typeKey, hint: S.typeKeyHint, capture: S.typeKeyCapture, presses: S.typeKeyPresses });
   const throughPauseKey = keyRow('setThroughPauseKey', { on: S.throughPauseKey, hint: S.throughPauseKeyHint, capture: S.throughPauseKeyCapture, presses: S.throughPauseKeyPresses });
-  const stats = ui.checkbox(S.stats, { onChange: (on) => void save(STATS_KEY, on, STATS_GROUP, stats.el) });
-  const statsDoc = ui.h('a', 'home-link companion-statsdoc', S.statsDoc);
-  statsDoc.href = STATS_DOC;
-  statsDoc.target = '_blank';
-  statsDoc.rel = 'noreferrer';
-  const statsBox = ui.h('div', 'companion-switchbox');
-  statsBox.append(stats.el, statsDoc);
   // hover buttons: one round toggle per action, in the menu's order; picked ones are lit
   let picked: string[] = [];
   const hoverBox = ui.h('div', 'companion-hoverpick');
@@ -511,7 +502,6 @@ async function mount(ctx: PageContext): Promise<void> {
     row(S.botName, botName, S.botNameHint),
     launchAtLoginRow,
     autoUpdateRow,
-    row(S.statsLabel, statsBox, S.statsHint),
   );
   const behavior = ui.sheet({ title: S.groupBehavior });
   behavior.body.append(
@@ -767,7 +757,6 @@ async function mount(ctx: PageContext): Promise<void> {
       nameValues = d.groups?.find((g) => g.group.id === NAME_GROUP)?.values ?? {};
       cua.sync(d.groups?.find((g) => g.group.id === CUA_GROUP)?.values ?? {});
     } catch { return; }
-    if (typeof statsValues[STATS_KEY] === 'boolean') stats.setChecked(statsValues[STATS_KEY] as boolean);
     autoUpdateRow.hidden = typeof statsValues[AUTO_UPDATE_KEY] !== 'boolean';
     if (!autoUpdateRow.hidden) autoUpdate.setChecked(statsValues[AUTO_UPDATE_KEY] as boolean);
     ring.setChecked(statsValues[RING_KEY] === true);

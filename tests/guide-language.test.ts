@@ -86,6 +86,14 @@ describe('the introduction asks who Coo is', () => {
     { index: LANGUAGES.indexOf('zh') }, { index: 0 }, { text: '小明' }, { done: true }, { index: 0 }, { done: true }, pick,
   ];
 
+  it('the first persona keeps the wolf visible in preview and after confirming', async () => {
+    const { run, shown, dressed } = setup('zh', upToPersona({ index: 0 }), false, false);
+    await run;
+    const input = shown.find((d) => d.text === coreText('zh').guide.askPersona)!.input;
+    expect(input?.kind === 'choices' && input.options[0]?.skin?.figure).toBe('ruian-wolf');
+    expect(dressed).toEqual([{ figure: 'ruian-wolf' }]);
+  });
+
   it('writes the persona picked, dresses Coo in its colours and reloads the prefix', async () => {
     const { run, shown, workspace, dressed, posted } = setup('zh', upToPersona({ index: PERSONAS.indexOf('winter') }));
     await run;

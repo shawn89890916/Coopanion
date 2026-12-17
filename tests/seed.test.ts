@@ -13,6 +13,19 @@ const SEED_0_2_4 = "# 我是谁\n\n我叫 Coo。我住在这台电脑的屏幕�
 const read = (file: string) => JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
 
 describe('first-run seed', () => {
+  it('starts with the built-in wolf and respects a later figure, size and saved look', () => {
+    const home = mkdtempSync(join(tmpdir(), 'starry-wolf-'));
+    seed(home, 'zh');
+    const file = join(home, DEPLOYMENT, 'config.json');
+    const cfg = JSON.parse(readFileSync(file, 'utf8'));
+    const pet = cfg.worlds['desktop-pet'];
+    expect(pet.skin.figure).toBe('ruian-wolf');
+    Object.assign(pet, { skin: { figure: 'coo', palette: 'winter' }, figureScales: { 'ruian-wolf': 1.7 }, looks: [{ id: 'one', skin: { figure: 'coo' } }] });
+    writeFileSync(file, JSON.stringify(cfg));
+    seed(home, 'en');
+    expect(read(file)).toEqual(cfg);
+  });
+
   it('creates the deployment in its language, the endpoint of the first service for that language without a key, and the constitution', () => {
     for (const language of ['zh', 'en'] as const) {
       const home = mkdtempSync(join(tmpdir(), 'cc-seed-'));

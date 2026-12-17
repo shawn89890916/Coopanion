@@ -66,7 +66,7 @@ const MOTIONS = { off: 'still', calm: 'walk', free: 'run' } as const;
  * own (the four after Cultist Simulator's principles are named for them on the dressing page) or the whale.
  */
 const PERSONA_LOOKS: Record<PersonaId, { act: string; skin: { figure: string; palette?: string } }> = {
-  coo: { act: 'look', skin: { figure: 'coo', palette: 'mint' } },
+  coo: { act: 'look', skin: { figure: 'ruian-wolf' } },
   grail: { act: 'love', skin: { figure: 'coo', palette: 'grail' } },
   forge: { act: 'nod', skin: { figure: 'coo', palette: 'forge' } },
   heart: { act: 'hop', skin: { figure: 'coo', palette: 'heart' } },

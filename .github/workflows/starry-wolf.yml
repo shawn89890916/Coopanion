@@ -1,0 +1,77 @@
+name: Starry Wolf — standalone candidates
+on:
+  push:
+    branches: [review/starry-wolf-standalone]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: starry-wolf-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  package:
+    if: github.repository == 'shawn89890916/Coopanion'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, arch: x64, target: win }
+          - { os: macos-latest, arch: arm64, target: mac }
+          - { os: macos-latest, arch: x64, target: mac }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - run: corepack enable
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Check new profiles, retentions, all wolf assets and sandbox behavior
+        run: |
+          pnpm exec vitest run tests/starry-wolf.test.js tests/guide-language.test.ts tests/seed.test.ts
+          pnpm exec vitest run --config vitest.worlds.config.ts tests/packs.test.ts tests/server.test.ts
+      - run: pnpm run build:installer
+        env:
+          PACK_ARCH: ${{ matrix.arch }}
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Inspect the packaged application and verify its native libraries
+        shell: bash
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -eu
+          mkdir -p candidate
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            runtime='dist/win-unpacked/Starry Wolf.exe'
+            root='dist/win-unpacked/resources/app'
+            cp dist/Starry-Wolf-*-win-x64-portable.zip candidate/
+          else
+            dir=mac
+            if [[ "$ARCH" == arm64 ]]; then dir=mac-arm64; fi
+            app="dist/$dir/Starry Wolf.app"
+            runtime="$app/Contents/MacOS/Starry Wolf"
+            root="$app/Contents/Resources/app"
+            lipo -verify_arch "$ARCH" "$runtime"
+            cp dist/Starry-Wolf-*-mac-"$ARCH".dmg candidate/
+          fi
+          test -f "$runtime"
+          web="$root/node_modules/cortico-world-desktop-pet/web"
+          test ! -e "$web/kitten" && test ! -e "$web/whale"
+          diff -qr packages/cortico-world-desktop-pet/web/ruian-wolf "$web/ruian-wolf"
+          if [[ "$ARCH" == "$(node -p process.arch)" ]]; then
+            ELECTRON_RUN_AS_NODE=1 "$runtime" scripts/check-native.cjs "$root" "$ARCH"
+          fi
+          echo "https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA" > candidate/SOURCE-REVISION.txt
+          cp LICENSE STARRY-WOLF.md candidate/
+          node -e "const fs=require('node:fs'),crypto=require('node:crypto'); for(const file of fs.readdirSync('candidate').filter(x=>/\.(zip|dmg)$/.test(x))) console.log(crypto.createHash('sha256').update(fs.readFileSync('candidate/'+file)).digest('hex')+'  '+file)" > candidate/SHA256SUMS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Starry-Wolf-${{ matrix.target }}-${{ matrix.arch }}
+          path: candidate/
+          retention-days: 7
+          if-no-files-found: error

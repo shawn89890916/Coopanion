@@ -54,7 +54,8 @@ if (STEAM && ARCH !== 'x64') {
   console.error('Steam 版只有 x64:steamworks.js 没有其他架构的库');
   process.exit(1);
 }
-const PORTABLE = process.env.COOPANION_CHANNEL === 'portable';
+if (STEAM) throw new Error('Only standalone desktop packages are supported.');
+const PORTABLE = process.platform === 'win32';
 if (PORTABLE && process.platform !== 'win32') {
   console.error('便携版只在 Windows 上构建');
   process.exit(1);
@@ -125,13 +126,15 @@ const skip = (base: string) => (src: string) => {
   const rel = relative(base, src).split(sep);
   // the top-level extensions/ of the staged Cortico is a junction to the developer's own data
   if (rel[0] === 'extensions') return false;
-  // the Steam build's whale comes from the Workshop, and Gemini Chan is left out of it as the whale is
-  if (STEAM && (rel[1] === 'whale' || rel[1] === 'kitten') && (rel[0] === 'web' || rel[0] === 'examples')) return false;
+  if (rel[0] === 'examples' || rel[0] === 'figures') return false;
+  if (rel[0] === 'web' && ['whale', 'kitten'].includes(rel[1] ?? '')) return false;
+  if (rel[0] === 'web' && rel[1] === 'speech' && ['zh.ogg', 'zh.json'].includes(rel[2] ?? '')) return false;
   return !rel.some((p) => ['node_modules', '.git', 'tests', 'scratch'].includes(p));
 };
 
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
+for (const file of ['LICENSE', 'STARRY-WOLF.md']) cpSync(join(ROOT, file), join(OUT, file));
 cpSync(join(ROOT, 'app'), join(OUT, 'app'), { recursive: true });
 cpSync(join(ROOT, 'core'), join(OUT, 'core'), { recursive: true });
 // the coopanion World (core/notice.ts) tells Coo these after an update
@@ -192,5 +195,11 @@ const missing = NATIVE.filter((name) => !existsSync(join(packed, 'node_modules',
 if (missing.length > 0) {
   console.error(`打包出的应用缺少 ${process.platform}-${ARCH} 的原生包:${missing.join('、')}(${relative(ROOT, packed)})`);
   process.exit(1);
+}
+const web = join(packed, 'node_modules', 'cortico-world-desktop-pet', 'web');
+for (const dir of ['whale', 'kitten']) if (existsSync(join(web, dir))) throw new Error('Unexpected artwork: ' + dir);
+for (const file of ['LICENSE', 'STARRY-WOLF.md']) if (!existsSync(join(packed, file))) throw new Error('Missing notice: ' + file);
+for (const file of ['figure.json', 'figure.js', 'wolf-motion.js', 'pet_idle.png', 'wolf-happy.webp']) {
+  if (!existsSync(join(web, 'ruian-wolf', file))) throw new Error('Missing Starry Wolf asset: ' + file);
 }
 console.log(`native packages in ${relative(ROOT, packed)}: ${NATIVE.join(', ')}`);

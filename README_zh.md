@@ -1,3 +1,9 @@
+# Starry Wolf · 星星小狼
+
+Coopanion 独立修改版，首次打开即显示星星小狼。**[安装、源码与更新说明](STARRY-WOLF.md)**。下方保留上游文档；其中的下载、资料目录与更新方式不适用于本版。
+
+---
+
 <!-- Owner: app/main.cjs, core/companion.ts, console/index.ts. -->
 <p align="center">
   <picture>

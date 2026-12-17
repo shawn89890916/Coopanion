@@ -10,7 +10,7 @@ import { appLanguage } from './language.ts';
 import { EARLIER_PERSONAS } from './seed-history.ts';
 
 export const DEPLOYMENT = 'companion';
-export const CONSOLE_PORT = 17788;
+export const CONSOLE_PORT = 17889;
 export const DISPLAY_NAME = 'Coo';
 /** When computer use asks first (`worlds.desktop-pet.cua.permission`): new installs get it written out, so a config without it is from before and keeps the default it had. */
 const CUA_ASK = 'ask-once';
@@ -56,7 +56,7 @@ export function seed(home: string, language: Language): void {
       activeProvider: endpointName(vendor, region),
       providerSchemaVersion: 3,
       web: { port: CONSOLE_PORT },
-      worlds: { 'desktop-pet': { cua: { permission: CUA_ASK } } },
+      worlds: { 'desktop-pet': { skin: { figure: 'ruian-wolf' }, cua: { permission: CUA_ASK } } },
     });
   }
   const configured = appLanguage((JSON.parse(readTextFile(config)) as { language?: unknown }).language);

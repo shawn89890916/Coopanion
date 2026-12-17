@@ -1,3 +1,9 @@
+# Starry Wolf · 星星小狼
+
+Independent Coopanion fork. Starry Wolf is built in and appears on first launch. **[Installation, source and changes](STARRY-WOLF.md)**. The original guide below describes upstream downloads, profiles and updates, not this edition.
+
+---
+
 <!-- Owner: app/main.cjs, core/companion.ts, console/index.ts. -->
 <p align="center">
   <picture>

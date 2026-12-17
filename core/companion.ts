@@ -528,7 +528,7 @@ export async function main(): Promise<void> {
       // e2e harnesses give their persona
       rounds: { soft: 20, hard: 40 },
       context: { ...base.definition.defaults().context, maxTokens: 128_000, keepRatio: 0.25 },
-      companion: { telemetry: true, contextRing: false, autoUpdate: AUTO_UPDATE_DEFAULT },
+      companion: { telemetry: false, contextRing: false, autoUpdate: AUTO_UPDATE_DEFAULT },
     }),
     // Cormini's own build with Coo's Persona class; the workspace is snapshotted before Coo can write to it
     build: (loaded, worlds) => {
@@ -594,7 +594,7 @@ export async function main(): Promise<void> {
     version: APP_VERSION,
     // development runs point it at a local telemetry-server
     url: process.env.COOPANION_TELEMETRY_URL || undefined,
-    enabled: () => getByPath(loaded.config as unknown as Record<string, unknown>, TELEMETRY_KEY) !== false,
+    enabled: () => Boolean(process.env.COOPANION_TELEMETRY_URL) && getByPath(loaded.config as unknown as Record<string, unknown>, TELEMETRY_KEY) === true,
     snapshot: () => snapshotOf(loaded.config, loaded.memoryDir, () => coo?.gitAvailable() ?? false),
     extensions: () => reportedExtensions(extensions),
   });
@@ -628,7 +628,7 @@ export async function main(): Promise<void> {
     console: `http://127.0.0.1:${port}`,
     doneFile: join(deployDir, GUIDE_FILE),
     workspace: loaded.memoryDir,
-    whale: process.env.COOPANION_CHANNEL !== 'steam',
+    whale: false,
     openDress: () => process.send?.({ type: 'companion:open', path: '#/dress' }),
     onEnd: (end) => (notice as NoticeWorld | null)?.guideEnded(end),
     track: (type, fields) => stats.event(type, fields),

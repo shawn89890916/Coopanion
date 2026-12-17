@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocket } from 'ws';
-import type { FigurePack } from '../src/packs.ts';
+import { figurePacks, type FigurePack } from '../src/packs.ts';
 import { PetServer, type PageMessage, type PetServerOptions } from '../src/server.ts';
 
 const WEB_DIR = fileURLToPath(new URL('../web/', import.meta.url));
@@ -50,6 +50,22 @@ function refused(server: PetServer, params: Record<string, string>, origin?: str
 }
 
 describe('local access', () => {
+  it('serves the built-in wolf to a sandboxed pet without a separately installed pack', async () => {
+    const server = await serve(undefined, { packs: () => figurePacks([]).packs });
+    const packs = await (await fetch(server.origin + '/api/figures')).json() as { id: string; base: string; removable: boolean; vocab: unknown[] }[];
+    const wolf = packs.find(p => p.id === 'ruian-wolf')!;
+    expect(wolf.removable).toBe(false);
+    expect(wolf.vocab.length).toBeGreaterThan(70);
+    for (const [file, mime] of [['pet_idle.png', 'image/png'], ['wolf-grab.webp', 'image/webp'], ['figure.js', 'text/javascript']] as const) {
+      const response = await fetch(server.origin + wolf.base + file, { headers: { origin: 'null' } });
+      expect(response.status).toBe(200);
+      expect(response.headers.get('content-type')).toContain(mime);
+      expect(response.headers.get('access-control-allow-origin')).toBe('null');
+    }
+    const frame = await fetch(server.origin + '/figure-frame?pack=ruian-wolf');
+    expect(frame.headers.get('content-security-policy')).toContain("connect-src 'none'");
+  });
+
   it('refuses browser writes and sockets from other ports, schemes, opaque and malformed origins', async () => {
     const server = await serve();
     const other = await serve();
