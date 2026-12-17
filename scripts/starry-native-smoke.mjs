@@ -18,8 +18,7 @@ assert.equal(existsSync(profile), false, 'Never test on an existing profile');
 const config = join(profile, 'home', 'companion', 'config.json');
 const env = { ...process.env };
 for (const key of Object.keys(env)) if (/^(ACTIONS_|GITHUB_|GH_|CORTICO_|COOPANION_|ELECTRON_)/.test(key)) delete env[key];
-const debugPort = 17890;
-const child = spawn(exe, ['--remote-debugging-port=' + debugPort, '--remote-debugging-address=127.0.0.1'], { env, stdio: 'ignore', cwd: process.env.RUNNER_TEMP });
+const child = spawn(exe, ['--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1'], { env, stdio: 'ignore', cwd: process.env.RUNNER_TEMP });
 let observed;
 const query = () => fetch('http://127.0.0.1:17889/api/webui/providers/world%3Adesktop-pet/panels/pet/state', {
   method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"args":[]}',
@@ -40,7 +39,7 @@ try {
         const settings = JSON.parse(readFileSync(config, 'utf8'));
         assert.equal(settings.worlds['desktop-pet'].skin.figure, 'ruian-wolf');
         testingLxk = true;
-        await finishFirstRun(debugPort, url);
+        await finishFirstRun(profile, url);
         const done = join(profile, 'home', 'companion', 'guide.json');
         for (let j = 0; !existsSync(done) && j < 20; j++) await sleep(150);
         assert.ok(existsSync(done), 'Finished the real welcome without an account or download');

@@ -1,8 +1,10 @@
 /** Hosted CI only: complete the normal welcome in the installed pet's renderer, without accounts. */
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-export async function finishFirstRun(port, petUrl) {
+export async function finishFirstRun(profile, petUrl) {
   const url = new URL(petUrl);
   assert.equal(url.hostname, '127.0.0.1');
   const retry = async (label, run) => {
@@ -14,9 +16,18 @@ export async function finishFirstRun(port, petUrl) {
     }
     throw Error('Native guide, ' + label, { cause: last });
   };
-  const page = await retry('find the original pet renderer', async () => {
-    const r = await fetch('http://127.0.0.1:' + port + '/json/list', { signal: AbortSignal.timeout(800) });
-    return (await r.json()).find((target) => target.type === 'page' && target.url.split('#')[0] === petUrl);
+  const { page, port } = await retry('find the original pet renderer', async () => {
+    // This app and its separately spawned pet window each get their own ephemeral CDP port.
+    for (const dir of [join(profile, 'pet-window'), profile]) {
+      try {
+        const port = Number(readFileSync(join(dir, 'DevToolsActivePort'), 'utf8').split(/\r?\n/)[0]);
+        if (!Number.isInteger(port) || port <= 0 || port > 65535) continue;
+        const r = await fetch('http://127.0.0.1:' + port + '/json/list', { signal: AbortSignal.timeout(800), redirect:'error' });
+        const page = (await r.json()).find((target) => target.type === 'page' && target.url.split('#')[0] === petUrl);
+        if (page) return { page, port };
+      } catch { /* neither renderer is ready yet */ }
+    }
+    return null;
   });
   const wire = new URL(page.webSocketDebuggerUrl);
   assert.equal(wire.hostname, '127.0.0.1');
