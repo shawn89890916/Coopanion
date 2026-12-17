@@ -120,8 +120,8 @@ export const checkPackagedWalk = (profile, petUrl, skin) => withPetPage(profile,
       addEventListener('message', (e) => {
         const c = globalThis.walkCheck;
         if (e.source !== c.frame.contentWindow || e.data?.t !== 'frame' || !e.data.layout) return;
-        const { x, mode, facing } = e.data.layout;
-        c.layouts.push({ x, mode, facing });
+        const { x, mode, facing, busy } = e.data.layout;
+        c.layouts.push({ x, mode, facing, busy });
         if (c.layouts.length > 512) c.layouts.shift();
       }, { signal: (() => {
         globalThis.walkCheckListener?.abort();
@@ -140,7 +140,17 @@ export const checkPackagedWalk = (profile, petUrl, skin) => withPetPage(profile,
   const width = await js(() => innerWidth);
   assert.ok(width >= 400, 'Test window has room to see both directions');
   await command({ t:'set', state:{ roam:'off', motion:'high' } });
+  const spawnLayout = await retry(skin + ' settled after spawn', async () => {
+    const frame = await last();
+    if (frame?.mode === 'idle' && !frame.busy) return frame;
+    throw Error(JSON.stringify(frame));
+  });
   await command({ t:'place', x:width/2, facing:1 });
+  await retry(skin + ' movement test start', async () => {
+    const frame = await last();
+    if (frame && Math.abs(frame.x - width/2) < 5 && !frame.busy) return frame;
+    throw Error(JSON.stringify({ frame, spawnLayout, width }));
+  });
   const tests = [
     { name:'right', m:{ t:'walk', x:width*.82, id:'right' }, want: (l) => l.mode==='walk' && l.facing===1 && l.x>width/2+35 },
     { name:'reverse', m:{ t:'walk', x:width*.18, id:'reverse' }, want: (l, prior) => l.mode==='walk' && l.facing===-1 && l.x<prior.x-30 },
@@ -162,7 +172,8 @@ export const checkPackagedWalk = (profile, petUrl, skin) => withPetPage(profile,
     await command(m);
     prior = await retry(skin + ' ' + name, async () => {
       const layout = await last();
-      return layout && want(layout, prior) ? layout : null;
+      if (layout && want(layout, prior)) return layout;
+      throw Error(JSON.stringify({ layout, prior, width }));
     });
     await photo(name, prior);
   }
