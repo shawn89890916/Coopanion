@@ -1,6 +1,5 @@
-// @vitest-environment jsdom
 import { existsSync, readdirSync, readFileSync, mkdtempSync, cpSync, writeFileSync } from 'node:fs';
-import { createHash } from 'node:crypto';
+import { JSDOM } from 'jsdom';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -30,6 +29,7 @@ it('ships one offline LXK choice and leaves a previously imported LXK as the sam
 it('uses the original wolf brand in the rail and a multi-resolution shell asset',()=>{
  expect(starryBrandName('zh-Hant')).toBe('星星小狼');
  expect(starryBrandName('en')).toBe('Starry Wolf');
+ const { document }=new JSDOM().window;
  const node=sidebarBrand(document,new AbortController().signal);
  expect(node.getAttribute('aria-label')).toBe(node.textContent);
  expect(node.querySelector('image')?.getAttribute('href')).toBe('starry-wolf.png');
