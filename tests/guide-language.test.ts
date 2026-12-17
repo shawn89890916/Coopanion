@@ -9,7 +9,7 @@ import { coreText } from '../core/i18n/index.ts';
 import { PERSONAS, applyPersona, personaFile } from '../core/seed.ts';
 
 /** A pet that answers each bubble from `answers` (then closes), the app language the config API sets, and the statistics sent. */
-function setup(start: Language, answers: PetDialogAnswer[], done = false, whale = true) {
+function setup(start: Language, answers: PetDialogAnswer[], done = false, whale = true, figure?: string) {
   const dir = mkdtempSync(join(tmpdir(), 'guide-language-'));
   const workspace = join(dir, 'workspace');
   mkdirSync(workspace);
@@ -23,7 +23,7 @@ function setup(start: Language, answers: PetDialogAnswer[], done = false, whale 
   const saved: unknown[] = [];
   const tracked: Array<[string, Record<string, unknown>]> = [];
   const pet = {
-    petState: () => ({ connected: true }),
+    petState: () => ({ connected: true, skin: figure ? { figure } : undefined }),
     dress: (skin: unknown) => { dressed.push(skin); },
     dialog: (d: PetDialog) => {
       shown.push(d);
@@ -93,6 +93,25 @@ describe('the introduction asks who Coo is', () => {
     expect(input?.kind === 'choices' && input.options[0]?.skin?.figure).toBe('ruian-wolf');
     expect(dressed).toEqual([{ figure: 'ruian-wolf' }]);
   });
+
+  it('greets a fresh wolf by product name and confirms without a skin write', async () => {
+    const { run, shown, dressed } = setup('zh', upToPersona({ index: 0 }), false, false, 'ruian-wolf');
+    await run;
+    expect(shown[0]?.text).toBe('星星小狼');
+    expect(shown[1]?.text).toBe('你好，我是星星小狼！');
+    const input = shown.find((d) => d.text === coreText('zh').guide.askPersona)!.input;
+    expect(input?.kind === 'choices' && input.options[0]?.skin?.figure).toBe('ruian-wolf');
+    expect(dressed).toEqual([]);
+  }, 10_000);
+
+  it('does not replace an existing LXK skin if the user confirms the current persona', async () => {
+    const { run, shown, dressed } = setup('zh', upToPersona({ index: 0 }), true, false, 'lxk');
+    await run;
+    expect(shown[1]?.text).toBe(coreText('zh').guide.hello);
+    const input = shown.find((d) => d.text === coreText('zh').guide.askPersona)!.input;
+    expect(input?.kind === 'choices' && input.options[0]?.skin?.figure).toBe('lxk');
+    expect(dressed).toEqual([]);
+  }, 10_000);
 
   it('writes the persona picked, dresses Coo in its colours and reloads the prefix', async () => {
     const { run, shown, workspace, dressed, posted } = setup('zh', upToPersona({ index: PERSONAS.indexOf('winter') }));

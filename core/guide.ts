@@ -36,13 +36,14 @@
  */
 import { existsSync, writeFileSync } from 'node:fs';
 import { LANGUAGES, LANGUAGE_NAMES, type Language } from 'cortico/core/language.ts';
-import type { DesktopPetWorld, PetDialog, PetDialogAnswer, PetDialogHandle, PetDialogInput } from 'cortico-world-desktop-pet';
+import type { DesktopPetWorld, PetDialog, PetDialogAnswer, PetDialogHandle, PetDialogInput, PetSkin } from 'cortico-world-desktop-pet';
 import { MAX_HOVER_BUTTONS, PET_ACTIONS, USER_MAX, capFor, hoverButtonList, petText, type PetAction } from 'cortico-world-desktop-pet';
 import { VENDOR_ICONS, defaultRegion, localized, siteOf, vendorName, vendorsFor, type Vendor } from 'cortico-provider-coo';
 import { connectChatGPT, connectVendor, currentConnection, type Connection, type WebUiCall } from 'cortico-provider-coo/src/connect.ts';
 import { signInReason } from 'cortico-provider-coo/src/strings.ts';
 import { coreText } from './i18n/index.ts';
 import type { ModelLanguage } from './language.ts';
+import { starryBrandName } from '../console/starry-brand.ts';
 import { PERSONAS, applyPersona, personaOf, type PersonaId } from './seed.ts';
 
 const PET_GROUP = 'world:desktop-pet';
@@ -84,6 +85,18 @@ const STEPS = 8;
  * button. Not in core/i18n, since they never follow the app language.
  */
 const LANGUAGE_PAGE = { ask: 'Coo! Coo...?', ok: '✓' };
+/** The default wolf's welcome is app branding, not a rename of the selected chat persona. */
+const WOLF_HELLO: Record<Language, string> = {
+  zh: '你好，我是星星小狼！', 'zh-Hant': '你好，我是星星小狼！', en: 'Hi, I’m Starry Wolf!',
+  ja: 'こんにちは、Starry Wolf だよ！', ko: '안녕, 나는 Starry Wolf야!',
+  fr: 'Salut, je suis Starry Wolf !', de: 'Hallo, ich bin Starry Wolf!',
+  'es-419': '¡Hola, soy Starry Wolf!', 'pt-BR': 'Olá, sou Starry Wolf!',
+  it: 'Ciao, sono Starry Wolf!', ru: 'Привет, я Starry Wolf!',
+};
+const currentSkin = (pet: DesktopPetWorld | null | undefined) => {
+  const skin = pet?.petState().skin as Partial<PetSkin> | undefined;
+  return skin && typeof skin === 'object' && typeof skin.figure === 'string' ? skin : null;
+};
 /** Each language's card says hello in it. */
 const GREETINGS: Readonly<Record<Language, string>> = {
   zh: '你好！', 'zh-Hant': '哈囉！', en: 'Hello!', ja: 'こんにちは！', ko: '안녕하세요!', fr: 'Bonjour !',
@@ -381,6 +394,7 @@ export async function runGuide(deps: GuideDeps): Promise<void> {
     /** The language picked on the language page, which holds to the introduction's end, and its lines. */
     let language = deps.language();
     let S = lines(language);
+    const wolfWelcome = !guideDone(deps.doneFile) && currentSkin(deps.pet())?.figure === 'ruian-wolf';
     /** The pet's settings as read here and as the introduction then sets them. */
     const values = await call<{ groups?: Array<{ group: { id: string }; values?: Record<string, unknown> }> }>('/api/config')
       .then((d) => d.groups?.find((g) => g.group.id === PET_GROUP)?.values ?? {}).catch(() => ({} as Record<string, unknown>));
@@ -406,8 +420,9 @@ export async function runGuide(deps: GuideDeps): Promise<void> {
       // 0 the language
       async () => {
         const current = deps.language();
+        const heading = wolfWelcome ? starryBrandName(current) : LANGUAGE_PAGE.ask;
         const l = await step(0, 'language', {
-          text: LANGUAGE_PAGE.ask, marks: [LANGUAGE_PAGE.ask], actions: ['happy'],
+          text: heading, marks: [heading], actions: ['happy'],
           input: { kind: 'choices', confirm: LANGUAGE_PAGE.ok, value: LANGUAGES.indexOf(current), options: LANGUAGES.map(languageCard) },
         });
         const picked = 'index' in l ? LANGUAGES[l.index]! : current;
@@ -419,7 +434,7 @@ export async function runGuide(deps: GuideDeps): Promise<void> {
       },
 
       // 1 hello, a name, and where they heard of Coopanion
-      async (back) => answered(await step(1, 'hello', { text: S.hello, marks: ['Coo'], actions: ['happy', 'hop'], back, input: { kind: 'buttons', options: [{ label: S.helloReply, primary: true }] } })),
+      async (back) => answered(await step(1, 'hello', { text: wolfWelcome ? WOLF_HELLO[language] : S.hello, marks: [wolfWelcome ? starryBrandName(language) : 'Coo'], actions: ['happy', 'hop'], back, input: { kind: 'buttons', options: [{ label: wolfWelcome ? S.next : S.helloReply, primary: true }] } })),
       async (back) => {
         const saved = typeof values[USER_KEY] === 'string' ? values[USER_KEY] as string : '';
         const defaultName = petText(language).defaultUser;
@@ -452,18 +467,19 @@ export async function runGuide(deps: GuideDeps): Promise<void> {
         const shipped = personaOf(deps.workspace);
         if (!shipped) return 'passed';
         const ids = PERSONAS.filter((id) => id !== 'whale' || deps.whale);
+        const existing = currentSkin(deps.pet());
         const p = await step(2, 'persona-pick', {
           text: S.askPersona, actions: ['thinking'], back,
           input: {
             kind: 'choices', list: true, confirm: S.roamOk, value: Math.max(0, ids.indexOf(shipped)),
-            options: ids.map((id) => ({ ...S.personas[id], icon: `persona_${id}`, actions: [PERSONA_LOOKS[id].act], skin: PERSONA_LOOKS[id].skin, ...(id === 'whale' ? { tint: WHALE_TINT } : {}) })),
+            options: ids.map((id) => ({ ...S.personas[id], icon: `persona_${id}`, actions: [PERSONA_LOOKS[id].act], skin: id === shipped && existing ? existing : PERSONA_LOOKS[id].skin, ...(id === 'whale' ? { tint: WHALE_TINT } : {}) })),
             hint: { text: S.dressHint.text, mark: S.dressHint.dress, icon: 'shirt' },
           },
         });
         if ('back' in p) return 'back';
         const picked = ids['index' in p ? p.index : 0] ?? 'coo';
         answer('persona', { id: picked });
-        deps.pet()?.dress(PERSONA_LOOKS[picked].skin);
+        if (picked !== shipped || !existing) deps.pet()?.dress(PERSONA_LOOKS[picked].skin);
         if (picked !== shipped) {
           applyPersona(deps.workspace, picked, language);
           // the session reads the new self-description from its next request on

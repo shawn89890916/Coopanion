@@ -1,0 +1,91 @@
+/** Hosted CI only: complete the normal welcome in the installed pet's renderer, without accounts. */
+import assert from 'node:assert/strict';
+import { setTimeout as sleep } from 'node:timers/promises';
+
+export async function finishFirstRun(port, petUrl) {
+  const url = new URL(petUrl);
+  assert.equal(url.hostname, '127.0.0.1');
+  const retry = async (label, run) => {
+    let last;
+    const end = Date.now() + 25_000;
+    while (Date.now() < end) {
+      try { const value = await run(); if (value) return value; } catch (err) { last = err; }
+      await sleep(175);
+    }
+    throw Error('Native guide, ' + label, { cause: last });
+  };
+  const page = await retry('find the original pet renderer', async () => {
+    const r = await fetch('http://127.0.0.1:' + port + '/json/list', { signal: AbortSignal.timeout(800) });
+    return (await r.json()).find((target) => target.type === 'page' && target.url.split('#')[0] === petUrl);
+  });
+  const wire = new URL(page.webSocketDebuggerUrl);
+  assert.equal(wire.hostname, '127.0.0.1');
+  assert.equal(wire.port, String(port));
+  const ws = new WebSocket(wire);
+  await new Promise((resolve, reject) => {
+    ws.addEventListener('open', resolve, { once: true });
+    ws.addEventListener('error', reject, { once: true });
+  });
+  let serial = 0;
+  const pending = new Map();
+  ws.addEventListener('message', ({ data }) => {
+    const read = JSON.parse(data);
+    pending.get(read.id)?.(read);
+  });
+  const js = async (fn, ...args) => {
+    const id = ++serial;
+    const response = await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { pending.delete(id); reject(Error('native renderer did not answer')); }, 3000);
+      pending.set(id, (value) => { clearTimeout(timer); pending.delete(id); resolve(value); });
+      ws.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: {
+        expression: '(' + fn.toString() + ')(...' + JSON.stringify(args) + ')', returnByValue: true,
+      } }));
+    });
+    if (response.error || response.result.exceptionDetails) throw Error('Native guide DOM evaluation failed');
+    return response.result.result.value;
+  };
+  const click = (text, phrase, selector = '.d-body button') => retry(text, () => js((text, phrase, selector) => {
+    const on = (e) => e && e.getClientRects().length > 0 && !e.closest('[hidden]');
+    const button = [...document.querySelectorAll(selector)].find((el) =>
+      on(el) && el.textContent.trim() === text && (!phrase || el.closest('.bubble')?.querySelector('.b-text')?.textContent.includes(phrase) || (
+        !el.closest('.bubble') && [...document.querySelectorAll('.b-text')].some((line) => on(line) && line.textContent.includes(phrase))
+      )));
+    if (!button) return false;
+    button.click(); return true;
+  }, text, phrase, selector));
+  const form = (title, value) => retry(title, () => js((title, value) => {
+    const field = [...document.querySelectorAll('.d-field input[type=text]')]
+      .find((el) => el.getClientRects().length && !el.closest('[hidden]') && el.getAttribute('aria-label').includes(title));
+    if (!field) return false;
+    if (value !== null) { field.value = value; field.dispatchEvent(new Event('input', { bubbles: true })); }
+    field.form.requestSubmit(); return true;
+  }, title, value));
+  try {
+    await click('Hello!', undefined, '.d-body .d-cardlbl');
+    await click('✓', undefined);
+    await click('Next', 'Starry Wolf!');
+    await form('What should I call you?', 'Build checker');
+    await click("I'd rather not say", 'Where did you hear');
+    await click('Like that', 'What do you think');
+    await click('Like that', 'Should I keep quiet');
+    await click('Like that', 'Response mode');
+    // Default English provider uses a model/key; nothing is sent or downloaded.
+    await click('OpenAI', 'Which service', '.d-body .d-cardlbl');
+    await click('Use this one', 'Which service');
+    await form("By default I'll use", null);
+    await click('Later', 'API Key', '.d-body .d-alt');
+    await retry('skip voice model or continue if not offered', () => js(() => {
+      const button = [...document.querySelectorAll('.d-body .d-pill')]
+        .find((el) => !el.closest('[hidden]') && el.getClientRects().length && ['Not now', 'Got it'].includes(el.textContent.trim()));
+      if (!button) return false;
+      if (button.textContent.trim() === 'Not now') button.click();
+      return true;
+    }));
+    await click('Got it', 'rest the pointer');
+    await click('OK', 'Rest the pointer on me');
+    await click('Understood', 'System prompt');
+    await click("Let's go", 'All set!');
+  } finally {
+    ws.close();
+  }
+}

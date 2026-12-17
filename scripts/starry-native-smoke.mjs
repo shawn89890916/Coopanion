@@ -5,6 +5,7 @@ import { homedir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { strict as assert } from 'node:assert';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { finishFirstRun } from './starry-first-run.mjs';
 assert.equal(process.env.GITHUB_ACTIONS, 'true');
 assert.equal(process.env.STARRY_RUNNER, 'github-hosted');
 assert.equal(process.env.GITHUB_REPOSITORY, 'shawn89890916/Coopanion');
@@ -17,7 +18,8 @@ assert.equal(existsSync(profile), false, 'Never test on an existing profile');
 const config = join(profile, 'home', 'companion', 'config.json');
 const env = { ...process.env };
 for (const key of Object.keys(env)) if (/^(ACTIONS_|GITHUB_|GH_|CORTICO_|COOPANION_|ELECTRON_)/.test(key)) delete env[key];
-const child = spawn(exe, [], { env, stdio: 'ignore', cwd: process.env.RUNNER_TEMP });
+const debugPort = 17890;
+const child = spawn(exe, ['--remote-debugging-port=' + debugPort, '--remote-debugging-address=127.0.0.1'], { env, stdio: 'ignore', cwd: process.env.RUNNER_TEMP });
 let observed;
 const query = () => fetch('http://127.0.0.1:17889/api/webui/providers/world%3Adesktop-pet/panels/pet/state', {
   method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"args":[]}',
@@ -32,12 +34,18 @@ try {
     try {
       const response = await query();
       if (!response.ok) { observed = { status: response.status }; continue; }
-      const { connected, inWindow, onDesktop, skin, renderedFigure, dressUrl } = await response.json();
+      const { connected, inWindow, onDesktop, skin, renderedFigure, dressUrl, url } = await response.json();
       observed = { connected, inWindow, onDesktop, selected: skin?.figure, renderedFigure };
       if (connected && inWindow && onDesktop && renderedFigure === 'ruian-wolf' && skin?.figure === 'ruian-wolf') {
         const settings = JSON.parse(readFileSync(config, 'utf8'));
         assert.equal(settings.worlds['desktop-pet'].skin.figure, 'ruian-wolf');
         testingLxk = true;
+        await finishFirstRun(debugPort, url);
+        const done = join(profile, 'home', 'companion', 'guide.json');
+        for (let j = 0; !existsSync(done) && j < 20; j++) await sleep(150);
+        assert.ok(existsSync(done), 'Finished the real welcome without an account or download');
+        const afterGuide = await (await query()).json();
+        assert.equal(afterGuide?.skin?.figure, 'ruian-wolf', 'Confirming the current look does not switch figures');
         const petURL = new URL(dressUrl);
         assert.equal(petURL.hostname, '127.0.0.1');
         const get = (path, options = {}) => fetch(new URL(path, petURL), { signal: AbortSignal.timeout(4000), ...options, redirect: 'error' });
@@ -61,7 +69,7 @@ try {
         const profileState=JSON.parse(readFileSync(config,'utf-8'));
         assert.equal(profileState.worlds['desktop-pet'].skin.figure,'lxk');
         console.log('Fresh app startup verified: ' + JSON.stringify({ os: process.platform, arch: process.arch, ...observed,
-          lxkBuiltIn:true, lxkRendered:true, savedSkin:'lxk' }));
+          guideCompleted:true, lxkBuiltIn:true, lxkRendered:true, savedSkin:'lxk' }));
         process.exitCode = 0;
         break;
       }
