@@ -1,13 +1,15 @@
-name: Starry Wolf — standalone candidates
+name: Starry Wolf - standalone macOS 26 ARM verification
 on:
   push:
-    branches: [review/starry-wolf-029, review/starry-wolf-030]
-  workflow_dispatch:
+    branches: [ci/starry-wolf-030-macos26]
 permissions:
   contents: read
 concurrency:
   group: starry-wolf-${{ github.sha }}
   cancel-in-progress: false
+env:
+  SOURCE_SHA: 9cc1362155a6fe4c6ff63bb44abd7879de2b5ea2
+  CORTICO_SHA: ff80a1be12f7f4d0c8d7517b075c9b865b623e11
 jobs:
   package:
     if: github.repository == 'shawn89890916/Coopanion'
@@ -17,14 +19,21 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-latest, arch: x64, target: win }
-          - { os: macos-15, arch: arm64, target: mac }
-          - { os: macos-15-intel, arch: x64, target: mac }
+          - { os: macos-26, arch: arm64, target: mac }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
+          ref: 9cc1362155a6fe4c6ff63bb44abd7879de2b5ea2
           submodules: recursive
           persist-credentials: false
+      - name: Verify exact checkout, pinned submodule and native host
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          test "$(git -C vendor/cortico rev-parse HEAD)" = "$CORTICO_SHA"
+          test "$(uname -m)" = arm64
+          sw_vers
       - run: corepack enable
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
@@ -74,7 +83,7 @@ jobs:
           if [[ "$ARCH" == "$(node -p process.arch)" ]]; then
             ELECTRON_RUN_AS_NODE=1 "$runtime" scripts/check-native.cjs "$root" "$ARCH"
           fi
-          echo "https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA" > candidate/SOURCE-REVISION.txt
+          echo "https://github.com/$GITHUB_REPOSITORY/tree/$SOURCE_SHA" > candidate/SOURCE-REVISION.txt
           cp LICENSE STARRY-WOLF.md CHANGELOG.md candidate/
           node -e "const fs=require('node:fs'),crypto=require('node:crypto'); for(const file of fs.readdirSync('candidate').filter(x=>/\.(zip|dmg)$/.test(x))) console.log(crypto.createHash('sha256').update(fs.readFileSync('candidate/'+file)).digest('hex')+'  '+file)" > candidate/SHA256SUMS
       - name: Launch a fresh desktop from the actual ZIP or disk image
@@ -94,6 +103,30 @@ jobs:
             trap 'hdiutil detach "$mount"' EXIT
             ditto "$mount/Starry Wolf.app" "verify/Starry Wolf.app"
             codesign --verify --deep --strict --verbose=2 "verify/Starry Wolf.app"
+            package_plist="verify/Starry Wolf.app/Contents/Info.plist"
+            test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$package_plist")" = 0.2.30
+            baseline="$RUNNER_TEMP/baseline-029.dmg"
+            baseline_mount="$RUNNER_TEMP/baseline-029-mount"
+            curl --fail --location --silent --show-error --max-time 150 -o "$baseline" https://github.com/shawn89890916/Coopanion/releases/download/starry-wolf-0.2.29/Starry-Wolf-0.2.29-mac-arm64.dmg
+            printf '%s  %s\n' '10cb29a9cf2de362c5e2eec7cbe7330d0cb76505e773e2b41042ff13a6df4893' "$baseline" | shasum -a 256 -c -
+            hdiutil attach -readonly -nobrowse -mountpoint "$baseline_mount" "$baseline"
+            trap 'hdiutil detach "$baseline_mount"; hdiutil detach "$mount"' EXIT
+            for kind in candidate baseline; do
+              curr="verify/Starry Wolf.app"
+              if [[ "$kind" == baseline ]]; then curr="$baseline_mount/Starry Wolf.app"; fi
+              {
+                /usr/libexec/PlistBuddy -c 'Print LSMinimumSystemVersion' "$curr/Contents/Info.plist" || true
+                find "$curr/Contents" \( -name "*.node" -o -name "Starry Wolf" -o -name "Electron Framework" \) -type f -print0 | while IFS= read -r -d "" native; do
+                  file "$native" | grep -q Mach-O || continue
+                  lipo "$native" -verify_arch arm64
+                  min="$(xcrun vtool -arch arm64 -show-build "$native" | awk '$1=="minos" || $1=="version" {print $2; exit}')"
+                  test -n "$min"
+                  printf "%s %s\n" "${native#"$curr/"}" "$min"
+                done | LC_ALL=C sort
+              } > "$RUNNER_TEMP/$kind-deployment.txt"
+            done
+            diff -u "$RUNNER_TEMP/baseline-deployment.txt" "$RUNNER_TEMP/candidate-deployment.txt"
+            cp "$RUNNER_TEMP/candidate-deployment.txt" candidate/MAC-DEPLOYMENT.txt
             installed="verify/Starry Wolf.app/Contents/MacOS/Starry Wolf"
             lipo "$installed" -verify_arch "$(if [[ "$ARCH" == x64 ]]; then echo x86_64; else echo arm64; fi)"
           fi
