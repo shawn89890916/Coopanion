@@ -84,6 +84,7 @@ jobs:
         env:
           ARCH: ${{ matrix.arch }}
           STARRY_RUNNER: ${{ runner.environment }}
+          STARRY_CHECK_PACKAGED_WALK: '1'
         run: |
           set -euo pipefail
           mkdir verify

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-export async function finishFirstRun(profile, petUrl) {
+async function withPetPage(profile, petUrl, run) {
   const url = new URL(petUrl);
   assert.equal(url.hostname, '127.0.0.1');
   const retry = async (label, run) => {
@@ -55,6 +55,14 @@ export async function finishFirstRun(profile, petUrl) {
     if (response.error || response.result.exceptionDetails) throw Error('Native guide DOM evaluation failed');
     return response.result.result.value;
   };
+  try {
+    return await run({ js, retry });
+  } finally {
+    ws.close();
+  }
+}
+
+export const finishFirstRun = (profile, petUrl) => withPetPage(profile, petUrl, async ({ js, retry }) => {
   const click = (text, phrase, selector = '.d-body button') => retry(text, () => js((text, phrase, selector) => {
     const on = (e) => e && e.getClientRects().length > 0 && !e.closest('[hidden]');
     const button = [...document.querySelectorAll(selector)].find((el) =>
@@ -71,7 +79,6 @@ export async function finishFirstRun(profile, petUrl) {
     if (value !== null) { field.value = value; field.dispatchEvent(new Event('input', { bubbles: true })); }
     field.form.requestSubmit(); return true;
   }, title, value));
-  try {
     await click('Hello!', undefined, '.d-body .d-cardlbl');
     await click('✓', undefined);
     await click('Next', 'Starry Wolf!');
@@ -96,7 +103,53 @@ export async function finishFirstRun(profile, petUrl) {
     await click('OK', 'Rest the pointer on me');
     await click('Understood', 'System prompt');
     await click("Let's go", 'All set!');
-  } finally {
-    ws.close();
+});
+
+export const checkPackagedWalk = (profile, petUrl, skin) => withPetPage(profile, petUrl, async ({ js, retry }) => {
+  // Use the packaged window and its live animation clock; exercise the figure's normal desktop command transport.
+  const command = (m) => js((skin, data) => {
+    const frame = [...document.querySelectorAll('iframe.figure-frame')].find((n) => new URL(n.src).searchParams.get('pack') === skin);
+    if (!frame) return false;
+    if (globalThis.walkCheck?.frame !== frame) {
+      globalThis.walkCheck = { frame, layouts: [] };
+      addEventListener('message', (e) => {
+        const c = globalThis.walkCheck;
+        if (e.source !== c.frame.contentWindow || e.data?.t !== 'frame' || !e.data.layout) return;
+        const { x, mode, facing } = e.data.layout;
+        c.layouts.push({ x, mode, facing });
+        if (c.layouts.length > 512) c.layouts.shift();
+      }, { signal: (() => {
+        globalThis.walkCheckListener?.abort();
+        globalThis.walkCheckListener = new AbortController();
+        return globalThis.walkCheckListener.signal;
+      })() });
+    }
+    if (data) frame.contentWindow.postMessage(data, '*');
+    return true;
+  }, skin, m);
+  const last = () => js(() => globalThis.walkCheck?.layouts.at(-1));
+  const observed = await retry(skin + ' rendered', async () => {
+    if (!await command(null)) return null;
+    return await last();
+  });
+  const width = await js(() => innerWidth);
+  assert.ok(width >= 550, 'Test window has room to see both directions');
+  await command({ t:'set', state:{ roam:'off', motion:'high' } });
+  await command({ t:'place', x:width/2, facing:1 });
+  const tests = [
+    { name:'right', m:{ t:'walk', x:width*.82, id:'right' }, want: (l) => l.mode==='walk' && l.facing===1 && l.x>width/2+35 },
+    { name:'reverse', m:{ t:'walk', x:width*.18, id:'reverse' }, want: (l, prior) => l.mode==='walk' && l.facing===-1 && l.x<prior.x-30 },
+    { name:'stop', m:{ t:'stop-walk', id:'reverse' }, want: (l, prior) => l.mode==='idle' && Math.abs(l.x-prior.x)<24 },
+    { name:'run', m:{ t:'walk', x:width*.82, run:true, id:'run' }, want: (l, prior) => l.mode==='run' && l.facing===1 && l.x>prior.x+35 },
+  ];
+  let prior = observed;
+  for (const { name, m, want } of tests) {
+    await command(m);
+    prior = await retry(skin + ' ' + name, async () => {
+      const layout = await last();
+      return layout && want(layout, prior) ? layout : null;
+    });
   }
-}
+  await command({ t:'stop-walk', id:'run' });
+  console.log('Packaged desktop movement verified: ' + JSON.stringify({ skin, stages: tests.map(x=>x.name), devicePixelRatio:await js(() => devicePixelRatio) }));
+});

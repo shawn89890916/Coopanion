@@ -5,7 +5,7 @@ import { homedir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { strict as assert } from 'node:assert';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { finishFirstRun } from './starry-first-run.mjs';
+import { finishFirstRun, checkPackagedWalk } from './starry-first-run.mjs';
 assert.equal(process.env.GITHUB_ACTIONS, 'true');
 assert.equal(process.env.STARRY_RUNNER, 'github-hosted');
 assert.equal(process.env.GITHUB_REPOSITORY, 'shawn89890916/Coopanion');
@@ -45,6 +45,8 @@ try {
         assert.ok(existsSync(done), 'Finished the real welcome without an account or download');
         const afterGuide = await (await query()).json();
         assert.equal(afterGuide?.skin?.figure, 'ruian-wolf', 'Confirming the current look does not switch figures');
+        const testWalk = process.env.STARRY_CHECK_PACKAGED_WALK === '1';
+        if (testWalk) await checkPackagedWalk(profile, url, 'ruian-wolf');
         const petURL = new URL(dressUrl);
         assert.equal(petURL.hostname, '127.0.0.1');
         const get = (path, options = {}) => fetch(new URL(path, petURL), { signal: AbortSignal.timeout(4000), ...options, redirect: 'error' });
@@ -65,6 +67,7 @@ try {
           if(j===39)throw Error('LXK never reached the original renderer');
           await sleep(220);
         }
+        if (testWalk) await checkPackagedWalk(profile, url, 'lxk');
         const profileState=JSON.parse(readFileSync(config,'utf-8'));
         assert.equal(profileState.worlds['desktop-pet'].skin.figure,'lxk');
         const yyq = catalog.filter((p) => p.id === 'yyq');
@@ -82,6 +85,7 @@ try {
           if (j === 39) throw Error('YYQ did not reach renderer or save');
           await sleep(220);
         }
+        if (testWalk) await checkPackagedWalk(profile, url, 'yyq');
         console.log('Fresh app startup verified: ' + JSON.stringify({ os: process.platform, arch: process.arch, ...observed,
           guideCompleted:true, lxkBuiltIn:true, lxkRendered:true, yyqBuiltIn:true, yyqRendered:true, savedSkin:'yyq' }));
         process.exitCode = 0;
