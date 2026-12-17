@@ -59,7 +59,7 @@ jobs:
             root="$app/Contents/Resources/app"
             cpu=arm64
             if [[ "$ARCH" == x64 ]]; then cpu=x86_64; fi
-            lipo -verify_arch "$cpu" "$runtime"
+            lipo "$runtime" -verify_arch "$cpu"
             cp dist/Starry-Wolf-*-mac-"$ARCH".dmg candidate/
           fi
           test -f "$runtime"
@@ -90,7 +90,7 @@ jobs:
             ditto "$mount/Starry Wolf.app" "verify/Starry Wolf.app"
             codesign --verify --deep --strict --verbose=2 "verify/Starry Wolf.app"
             installed="verify/Starry Wolf.app/Contents/MacOS/Starry Wolf"
-            lipo -verify_arch "$(if [[ "$ARCH" == x64 ]]; then echo x86_64; else echo arm64; fi)" "$installed"
+            lipo "$installed" -verify_arch "$(if [[ "$ARCH" == x64 ]]; then echo x86_64; else echo arm64; fi)"
           fi
           node -p "process.platform + ' ' + process.arch"
           node scripts/starry-native-smoke.mjs "$installed" | tee candidate/SMOKE.txt
