@@ -34,7 +34,7 @@ jobs:
           test "$(gh api repos/$GITHUB_REPOSITORY/branches/review%2Fstarry-wolf-030 --jq .commit.sha)" = "$SOURCE"
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN" > "$RUNNER_TEMP/run.json"
           jq -e --arg source "$SOURCE" --arg repo "$GITHUB_REPOSITORY" '.head_repository.full_name==$repo and .head_sha==$source and .head_branch=="review/starry-wolf-030" and .path==".github/workflows/starry-wolf.yml" and .event=="push" and .status=="completed"' "$RUNNER_TEMP/run.json"
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN/attempts/1/jobs" | jq -e '.jobs | any(.id==154247665748 and .name=="package (windows-latest, x64, win)" and .conclusion=="success")'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN/attempts/2/jobs" | jq -e '.jobs | any(.id==154247665748 and .name=="package (windows-latest, x64, win)" and .conclusion=="success")'
           cat > "$RUNNER_TEMP/verify-pe-icon.py" <<'PY'
           """Check that the published executable embeds every expected transparent icon frame."""
           from pathlib import Path
