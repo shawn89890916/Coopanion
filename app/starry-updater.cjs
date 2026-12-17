@@ -89,6 +89,38 @@ async function acknowledge(exe, version, key) {
     if (dirname(oldExe) !== dirname(exe)) await fsp.rm(dirname(oldExe),{recursive:true});
   }
 }
+// A receipt only identifies a potential cache entry. Authenticate it and recheck the
+// actual content before pruning. Foreign, edited, or linked files stay untouched.
+async function prune(dir,key,target,keep) {
+  const excluded = new Set(keep);
+  await directory(dir);
+  for (const name of ['active.json','next.json']) {
+    try { excluded.add(read(join(dir,name)).version); } catch { /* no slot */ }
+  }
+  for (const name of await fsp.readdir(dir)) {
+    if (!/^receipt-\d+\.\d+\.\d+\.json$/.test(name)) continue;
+    try {
+      const receipt=join(dir,name);
+      const data=read(receipt);
+      if (excluded.has(data.version) || name !== 'receipt-'+data.version+'.json') continue;
+      const asset=verifyManifest(data.envelope,key,data.version,target);
+      if (target === 'win32-x64') {
+        const folder=join(dir,data.version);
+        if (fs.existsSync(folder)) {
+          await verifiedSlot(dir,data,key,'0.0.0');
+          await fsp.rm(folder,{recursive:true});
+        }
+      } else {
+        const file=join(dir,asset.name);
+        if (fs.existsSync(file)) {
+          check(await hashFile(file) === asset.sha256);
+          await fsp.unlink(file);
+        }
+      }
+      await fsp.unlink(receipt);
+    } catch { /* retry locked files on a later check */ }
+  }
+}
 async function quarantine(file) {
   const stamp = Math.floor(Date.now()/1000).toString(16);
   await promisify(execFile)('/usr/bin/xattr',['-w','com.apple.quarantine','0081;'+stamp+';Starry Wolf;'+randomUUID(),file]);
@@ -145,16 +177,21 @@ function standalone({app, shell, tell, enabled:initial, fetch, key, target = pro
       if (win && fs.existsSync(join(dir,'trial.json'))) {
         await directory(dir);
         const trial = read(join(dir,'trial.json'));
-        check(trial.version !== version,'Unsuccessful previous launch');
+        if (trial.version === version) {
+          tell({phase:'failed',version,reason:'previous-start'});
+          return;
+        }
       }
       const envelope = await json(fetch,releaseFile(release,MANIFEST),signal,16*1024);
       const asset = verifyManifest(envelope,key,version,target);
       const url = releaseFile(release,asset.name);
+      if (fs.existsSync(dir)) await prune(dir,key,target,[version,current]).catch(()=>{});
       if (signal.aborted) return;
       tell({phase:'downloading',version});
       const data = {version,envelope};
       const dst = await stage(signal,data,asset,url);
       if (signal.aborted) return;
+      write(dir,'receipt-'+version+'.json',data);
       ready = {data,asset,dst};
       tell({phase:'ready',version});
     } catch {
@@ -204,4 +241,4 @@ function standalone({app, shell, tell, enabled:initial, fetch, key, target = pro
     }
   };
 }
-module.exports = {standalone,pinnedKey,launcher,stateDir,nextLaunch,acknowledge};
+module.exports = {prune,standalone,pinnedKey,launcher,stateDir,nextLaunch,acknowledge};

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { zipSync } from 'fflate';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
-const { standalone, stateDir, nextLaunch, acknowledge, launcher } = require('../app/starry-updater.cjs');
+const { prune, standalone, stateDir, nextLaunch, acknowledge, launcher } = require('../app/starry-updater.cjs');
 const { LATEST, MANIFEST, REPO, TARGETS, treeDigest, newer, verifyManifest, releaseVersion } = require('../app/starry-release.cjs');
 const { publicKey:key,privateKey } = generateKeyPairSync('ed25519');
 const version = '0.2.40';
@@ -28,14 +28,15 @@ afterEach(()=>{
   run=null;
   rmSync(root,{force:true,recursive:true});
 });
-function fixture(dir) {
+function fixture(dir,version="0.2.40") {
   mkdirSync(join(dir,'resources','app'),{recursive:true});
   writeFileSync(join(dir,'Starry Wolf.exe'),'new');
   writeFileSync(join(dir,'resources','app','package.json'),JSON.stringify({name:'navopath-starry-wolf',version,coopanion:{channel:'portable'}}));
 }
-async function setup(target='win32-x64',edit=()=>{},options={}) {
+async function setup(target='win32-x64',edit=()=>{},options={},version='0.2.40') {
+  const tag='starry-wolf-'+version;
   const dir=join(root,'fixture');
-  fixture(dir);
+  fixture(dir,version);
   const file={name:'Starry-Wolf-'+version+'-'+TARGETS[target],tree:await treeDigest(dir),size:5,sha256:createHash('sha256').update('bytes').digest('hex')};
   const plan={schema:1,channel:'stable',repository:REPO,version,files:{[target]:file}};
   const release={draft:false,prerelease:false,tag_name:tag,html_url:origin+'tag/'+tag,assets:[MANIFEST,file.name].map(name=>({state:'uploaded',name,browser_download_url:origin+'download/'+tag+'/'+name}))};
@@ -49,7 +50,7 @@ async function setup(target='win32-x64',edit=()=>{},options={}) {
     throw Error('unexpected origin');
   };
   run=standalone({target,exe,key,fetch,app:{ getVersion:()=> '0.2.29',getPath:()=>root,relaunch:x=>restarts.push(x) },
-    shell:{showItemInFolder:x=>shown.push(x)},mark:async()=>{},extract:async(_,d)=>fixture(d),enabled:true,tell:s=>steps.push(s),...options});
+    shell:{showItemInFolder:x=>shown.push(x)},mark:async()=>{},extract:async(_,d)=>fixture(d,version),enabled:true,tell:s=>steps.push(s),...options});
   await expect.poll(()=>steps.at(-1)?.phase).toMatch(/ready|failed/);
   return {steps,shown,restarts,release,plan,signed:responses.signed};
 }
@@ -121,4 +122,43 @@ it('fails closed on a zip traversal',async()=>{
   },{extract:async(path,dir)=>{ const module=await import('@electron-internal/extract-zip');await module.default(path,{dir}); }});
   expect(steps.at(-1).phase).toBe('failed');
   expect(existsSync(join(root,'escape'))).toBe(false);
+});
+it('upgrades twice through the same launcher while preserving settings and excluding the active slot from cleanup',async()=>{
+  await setup();
+  run.installOnQuit(false);
+  const first=await nextLaunch(exe,'0.2.29',key);
+  await acknowledge(first,version,key);
+  run.setEnabled(false);
+  const second='0.2.41';
+  await setup('win32-x64',()=>{},{exe:first,app:{getVersion:()=>version,relaunch:data=>captured.push(data)}},second);
+  const captured=[];
+  expect(existsSync(first)).toBe(true);
+  run.installOnQuit(true);
+  expect(captured[0].execPath).toBe(exe);
+  const final=await nextLaunch(exe,'0.2.29',key);
+  await acknowledge(final,second,key);
+  expect(await nextLaunch(exe,'0.2.29',key)).toBe(final);
+  expect(existsSync(first)).toBe(false);
+  expect(readFileSync(join(root,'untouched.txt'),'utf8')).toBe('mine');
+});
+it('reports an unsuccessful start and skips the same version without another restart',async()=>{
+  await setup();run.installOnQuit(false);
+  await nextLaunch(exe,'0.2.29',key);run.setEnabled(false);
+  const {steps}=await setup();
+  expect(steps).toEqual([{phase:'failed',version,reason:'previous-start'}]);
+  expect(run.hasUpdate()).toBe(false);
+});
+it.each(Object.keys(TARGETS))('prunes only intact signed cached %s files',async target=>{
+  await setup(target);
+  run.setEnabled(false);
+  const win=target==='win32-x64';
+  const dir=win?stateDir(exe):join(root,'StarryUpdates');
+  const file=win?join(dir,version,'Starry Wolf.exe'):join(dir,'Starry-Wolf-'+version+'-'+TARGETS[target]);
+  const contents=readFileSync(file);
+  writeFileSync(file,'local edit');
+  await prune(dir,key,target,[]);
+  expect(readFileSync(file,'utf8')).toBe('local edit');
+  writeFileSync(file,contents);
+  await prune(dir,key,target,[]);
+  expect(existsSync(file)).toBe(false);
 });

@@ -301,7 +301,7 @@ function sayUpdates(config: CoreConfig, pet: () => DesktopPetWorld | null, guidi
     const mac = process.platform === 'darwin' ? macUpdate(appLanguage(config.language)) : null;
     const [text, options] = step.phase === 'downloading' ? [s.downloading(step.version), [{ label: s.ok, primary: true }, { label: s.trouble, hover: s.githubByHand }]]
       : step.phase === 'ready' ? [mac ? 'v' + step.version + ' · ' + mac.description : s.ready(step.version), [{ label: mac?.reveal ?? s.install, primary: true }, { label: s.later }]]
-        : [s.failed(step.version, step.reason ?? '?'), [{ label: s.github, primary: true }, { label: s.gotIt }]];
+        : [step.reason === 'previous-start' ? macUpdate(appLanguage(config.language)).kept : s.failed(step.version, step.reason ?? '?'), [{ label: s.github, primary: true }, { label: s.gotIt }]];
     dialog?.close();
     const shown = p.dialog({ text, actions: [step.phase === 'failed' ? 'sad' : 'happy'], closable: true, input: { kind: 'buttons', options } });
     dialog = shown;

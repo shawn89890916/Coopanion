@@ -516,7 +516,8 @@ function openSettings(path = '') {
   // the taskbar button takes its icon and relaunch target from the running program, not from a pinned
   // shortcut to the same app id whose program has moved (a reinstall elsewhere, a new portable folder)
   if (process.platform === 'win32' && app.isPackaged) {
-    settings.setAppDetails({ appId: APP_ID, appIconPath: process.execPath, appIconIndex: 0, relaunchCommand: `"${process.execPath}"`, relaunchDisplayName: 'Starry Wolf' });
+    const entry = PORTABLE ? starry.launcher(process.execPath) : process.execPath;
+    settings.setAppDetails({ appId: APP_ID, appIconPath: entry, appIconIndex: 0, relaunchCommand: `"${entry}"`, relaunchDisplayName: 'Starry Wolf' });
   }
   settings.once('ready-to-show', () => bringForward(settings));
   settings.on('page-title-updated', (e) => e.preventDefault());

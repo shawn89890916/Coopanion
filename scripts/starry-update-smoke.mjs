@@ -97,6 +97,36 @@ else {
 const config=join(profile,'home','companion','config.json');
 const env={...process.env};
 for(const key of Object.keys(env))if(/^(ACTIONS_|GITHUB_|GH_|CORTICO_|COOPANION_|ELECTRON_)/.test(key))delete env[key];
+// Exercise a real failed Electron boot, not just a digest error. Install a
+// synthetic, signed pre-staged slot which exits before the Core can acknowledge.
+if(win){
+  const failed='0.2.28';
+  assert(release.newer(next,failed) && release.newer(failed,version));
+  const dir=updater.stateDir(exe);
+  const bad=join(dir,failed);
+  mkdirSync(dir);
+  cpSync(root,bad,{recursive:true});
+  const resources=join(bad,'resources','app');
+  const metadata=join(resources,'package.json');
+  const pkg=JSON.parse(readFileSync(metadata));
+  pkg.version=failed;
+  writeFileSync(metadata,JSON.stringify(pkg));
+  const observed=join(temp,'failed-before-ready');
+  writeFileSync(join(resources,pkg.main),
+    "require('node:fs').writeFileSync("+JSON.stringify(observed)+",'trial');require('electron').app.exit(42);");
+  const asset={name:'Starry-Wolf-'+failed+'-'+release.TARGETS[target],size:statSync(path).size,sha256:await release.hashFile(path),tree:await release.treeDigest(bad)};
+  const payload=JSON.stringify({schema:1,repository:release.REPO,version:failed,channel:'stable',files:{[target]:asset}});
+  const signature=sign(null,Buffer.from(payload),createPrivateKey(readFileSync(priv))).toString('base64');
+  const receipt=JSON.stringify({version:failed,envelope:{payload,signature}});
+  writeFileSync(join(dir,'next.json'),receipt);
+  writeFileSync(join(dir,'receipt-'+failed+'.json'),receipt);
+  const attempt=spawn(exe,[],{cwd:temp,env,stdio:'ignore'});
+  await check(()=>attempt.exitCode!==null && existsSync(observed),'trial failed before ready');
+  await wait(1800);
+  assert(existsSync(join(dir,'trial.json')) && !existsSync(join(dir,'active.json')));
+  assert.equal(await updater.nextLaunch(exe,version,updater.pinnedKey()),null);
+  console.log('Verified pre-ready trial failure; reopening the permanent launcher');
+}
 const child=spawn(exe,[],{cwd:temp,env,stdio:'ignore'});
 const query=async()=>{
   try{
@@ -124,6 +154,8 @@ try{
   await check(()=>child.exitCode!==null,'orderly shutdown');
   if(win){
     const dir=updater.stateDir(exe);
+    assert(!existsSync(join(dir,'0.2.28')),'failed slot not reclaimed');
+    console.log('Verified previous build remained usable and failed slot was reclaimed');
     await check(()=>existsSync(join(dir,'active.json')),'verified restart');
     assert.equal(JSON.parse(readFileSync(join(dir,'active.json'),'utf8')).version,next);
     await check(query,'active pet after upgrade');

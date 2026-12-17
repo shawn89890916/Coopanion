@@ -29,7 +29,7 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec vitest run tests/starry-auto.test.js tests/updater.test.js tests/update-settings.test.ts
+      - run: pnpm exec vitest run tests/starry-auto.test.js tests/starry-sign.test.js tests/console-release.test.js tests/updater.test.js tests/update-settings.test.ts
       - name: Build disposable update target with an ephemeral test key
         env:
           STARRY_RUNNER: ${{ runner.environment }}

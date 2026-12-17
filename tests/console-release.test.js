@@ -62,3 +62,26 @@ describe('the version line of a build that updates itself', () => {
     life.abort();
   });
 });
+
+it.each(['win32','darwin'])('offers an explicit action for staged updates on %s',platform=>{
+  const run=updater(null);
+  let applied=0;
+  window.coopanionUpdate.apply=()=>{applied++;};
+  window.coopanionWindow={platform};
+  const life=new AbortController();
+  try{
+    const brand=document.createElement('div');
+    mountRelease(document,brand,life.signal);
+    run.tell({phase:'downloading',version:'1.2.3'});
+    expect(brand.querySelector('button')).toBeNull();
+    run.tell({phase:'ready',version:'1.2.3'});
+    const action=brand.querySelector('button.release-hint');
+    expect(action.textContent).toContain('1.2.3');
+    expect(action.textContent).not.toBe(S.updateReadyShort('1.2.3'));
+    expect(applied).toBe(0);
+    action.click();
+    expect(applied).toBe(1);
+    run.tell(null);
+    expect(brand.querySelector('button')).toBeNull();
+  }finally{life.abort();delete window.coopanionWindow;}
+});

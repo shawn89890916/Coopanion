@@ -84,7 +84,7 @@ function stepHint(doc: Document, { phase, version }: UpdateStep): HTMLElement {
     button.className = 'release-hint';
     button.type = 'button';
     const mac = doc.defaultView.coopanionWindow?.platform === 'darwin' ? macUpdate(LANGUAGE) : null;
-    button.textContent = mac ? 'v' + version + ' · ' + mac.reveal : S.updateReadyShort(version);
+    button.textContent = (mac?.reveal ?? macUpdate(LANGUAGE).restart) + ' · v' + version;
     button.title = mac?.description ?? S.updateReady(version);
     button.onclick = () => doc.defaultView?.coopanionUpdate?.apply?.();
     return button;
