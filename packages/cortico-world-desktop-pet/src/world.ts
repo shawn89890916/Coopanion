@@ -2744,6 +2744,8 @@ export class DesktopPetWorld implements World {
   petState(): Record<string, unknown> {
     return {
       connected: this.server.petConnected,
+      // The live body's acknowledgement, not the requested look (which may have fallen back).
+      renderedFigure: this.server.petConnected ? this.figureShown?.split(':')[0] ?? null : null,
       clickThrough: this.clickThrough,
       /** The connected pet page is the window's, not a browser page standing in for it. */
       inWindow: this.server.petInWindow,

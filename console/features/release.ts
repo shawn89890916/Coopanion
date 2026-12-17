@@ -36,18 +36,24 @@ function isNewer(latest: string, current: string): boolean {
   return false;
 }
 
+/** Only this edition's stable, non-draft releases are valid manual update destinations. */
+export function starryRelease(release: unknown, current: string): ReleaseUpdate | null {
+  if (!release || typeof release !== 'object') return null;
+  const { tag_name, html_url, draft, prerelease } = release as Record<string, unknown>;
+  if (draft !== false || prerelease !== false || typeof tag_name !== 'string') return null;
+  const version = /^starry-wolf-(\d+\.\d+\.\d+)$/.exec(tag_name)?.[1];
+  if (!version || !isNewer(version, current)) return null;
+  const url = REPO_URL + '/releases/tag/' + tag_name;
+  return html_url === url ? { version, url } : null;
+}
+
 /** Share one release check across mounts. */
 let pending: Promise<ReleaseUpdate | null> | null = null;
 
 function checkRelease(): Promise<ReleaseUpdate | null> {
   pending ??= fetch(RELEASE_API, { headers: { Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(RELEASE_TIMEOUT_MS) })
-    .then((res) => (res.ok ? res.json() as Promise<{ tag_name?: unknown; html_url?: unknown }> : null))
-    .then((release) => {
-      if (typeof release?.tag_name !== 'string' || typeof release.html_url !== 'string') return null;
-      const url = new URL(release.html_url);
-      if (url.protocol !== 'https:' || url.hostname !== 'github.com') return null;
-      return isNewer(release.tag_name, APP_VERSION) ? { version: release.tag_name.replace(/^v/, ''), url: url.href } : null;
-    })
+    .then((res) => (res.ok ? res.json() as Promise<unknown> : null))
+    .then((release) => starryRelease(release, APP_VERSION))
     .catch(() => null);
   return pending;
 }
