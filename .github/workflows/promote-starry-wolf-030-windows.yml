@@ -129,7 +129,7 @@ jobs:
           printf '%s\n' 'This archive includes the complete build inputs for this edition and its pinned Cortico submodule. The optional upstream whale, kitten, third-party voice bank and promotional screenshots are excluded. All tests requiring those original fixtures run in the corresponding git checkout, not this source-only archive.' > source/SOURCE-NOTES.txt
           printf 'https://github.com/%s/tree/%s\n' "$GITHUB_REPOSITORY" "$SOURCE" > source/SOURCE-REVISION.txt
           mv release-files/NATIVE-CHECKS.txt source/NATIVE-CHECKS.txt
-          tar czf release-files/Starry-Wolf-0.2.30-source.tar.gz -C source .
+          tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$(git show -s --format=%ct "$SOURCE")" -C source -cf - . | gzip -n > release-files/Starry-Wolf-0.2.30-source.tar.gz
           (cd release-files; sha256sum Starry-Wolf-* > SHA256SUMS; sha256sum --check SHA256SUMS)
           test "$(find release-files -maxdepth 1 -type f | wc -l)" = 3
       - name: Publish only a verified new draft at the tested commit
@@ -140,25 +140,22 @@ jobs:
           set -euo pipefail
           test "$(gh api repos/$GITHUB_REPOSITORY/releases/latest --jq .tag_name)" = "starry-wolf-0.2.29"
           test "$(gh api repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$TAG --jq 'length')" = 0
-          if gh release view "$TAG" >/dev/null 2>&1; then exit 1; fi
-          cat > "$RUNNER_TEMP/notes.md" <<'NOTES'
-          **本次仅发布 Windows x64 独立版。** 装扮新增内置 YYQ（12 个动作），默认仍是星星小狼；原有 LXK、已选装扮和自行导入的装扮保留。解压后运行 Starry Wolf.exe。程序未签名，请通过这里的校验文件核对。Mac 版继续使用 [0.2.29](https://github.com/shawn89890916/Coopanion/releases/tag/starry-wolf-0.2.29)。这次不改自动更新，不影响灵动岛版本。
-
-          **Standalone Windows x64 only.** The wardrobe adds built-in YYQ with 12 poses. Starry Wolf remains the default; LXK, your selected figure and imported skins are retained. Unzip and run Starry Wolf.exe (unsigned); verify the checksum. Mac users can continue to use [0.2.29](https://github.com/shawn89890916/Coopanion/releases/tag/starry-wolf-0.2.29). This release does not change automatic updates or the Island edition.
-
-          Independent AGPL-3.0-or-later derivative of Pal-AI-Lab/Coopanion. Matching source and the bundled artwork notices are included.
-          NOTES
-          printf '\n[Exact source / 对应源码](https://github.com/%s/tree/%s)\n' "$GITHUB_REPOSITORY" "$SOURCE" >> "$RUNNER_TEMP/notes.md"
-          gh release create "$TAG" --target "$SOURCE" --title "Starry Wolf 0.2.30 · 星星小狼" --notes-file "$RUNNER_TEMP/notes.md" --draft
-          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" | jq -e --arg tag "$TAG" --arg source "$SOURCE" '.[] | select(.tag_name==$tag and .target_commitish==$source and .draft==true and (.assets|length)==0)' >/dev/null
-          gh release upload "$TAG" release-files/*
-          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" | jq -e --arg tag "$TAG" '.[] | select(.tag_name==$tag and .draft==true)' > "$RUNNER_TEMP/draft.json"
-          jq -e --arg sha "$SOURCE" '(.target_commitish // .targetCommitish)==$sha and (.draft // .isDraft)==true and (.assets|length)==3' "$RUNNER_TEMP/draft.json"
+          draft_url='https://github.com/shawn89890916/Coopanion/releases/tag/untagged-b75f0746f170f07f869e'
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/releases.json"
+          jq -e --arg url "$draft_url" --arg tag "$TAG" --arg source "$SOURCE" '.[] | select(.draft==true and .name=="Starry Wolf 0.2.30 · 星星小狼" and (.html_url==$url or .tag_name==$tag) and .target_commitish==$source and (.body|contains($source)))' "$RUNNER_TEMP/releases.json" > "$RUNNER_TEMP/draft.json"
+          id="$(jq -er 'select((.assets|length)==0) | .id' "$RUNNER_TEMP/draft.json")"
+          test "$id" -gt 0
+          for f in release-files/*; do
+            filename="$(basename "$f")"
+            gh api -X POST -H 'Content-Type: application/octet-stream' --input "$f" "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$id/assets?name=$filename" --jq '.name'
+          done
+          gh api "repos/$GITHUB_REPOSITORY/releases/$id" > "$RUNNER_TEMP/draft.json"
+          jq -e --arg sha "$SOURCE" '.target_commitish==$sha and .draft==true and (.assets|length)==3' "$RUNNER_TEMP/draft.json"
           for f in release-files/*; do
             digest="sha256:$(sha256sum "$f" | cut -d' ' -f1)"
             jq -e --arg name "$(basename "$f")" --arg digest "$digest" '.assets | any(.name==$name and .digest==$digest and .state=="uploaded")' "$RUNNER_TEMP/draft.json"
           done
-          gh release edit "$TAG" --draft=false --latest=false
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$id" -f tag_name="$TAG" -f target_commitish="$SOURCE" -F draft=false -F prerelease=false -f make_latest=false --jq '{tag_name,draft,published_at,html_url}'
           gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha | grep -Fx "$SOURCE"
           gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name | grep -Fx "starry-wolf-0.2.29"
           for f in release-files/*; do
