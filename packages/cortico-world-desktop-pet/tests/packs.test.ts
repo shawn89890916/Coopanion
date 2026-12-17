@@ -18,7 +18,7 @@ describe('figure packs', () => {
   it('recognizes Starry Wolf and the upstream figure fixtures', () => {
     const { packs, problems } = figurePacks([]);
     expect(problems).toEqual([]);
-    expect(packs.map((p) => p.id)).toEqual(['coo', 'ruian-wolf', 'whale', 'kitten', 'lxk']);
+    expect(packs.map((p) => p.id)).toEqual(['coo', 'ruian-wolf', 'whale', 'kitten', 'lxk', 'yyq']);
   });
 
   it('refuses a pack whose files lie outside it', () => {
@@ -52,7 +52,7 @@ describe('figure packs', () => {
     const builtin = BUILTIN_PACKS.map((b) => (b.base === '/web/whale/' ? { ...b, dir: join(root, 'not-shipped') } : b));
     const { packs, problems } = scanPacks(builtin, [root]);
     expect(problems).toEqual([]);
-    expect(packs.map((p) => [p.id, p.builtin, p.base])).toEqual([['coo', true, '/web/coo/'], ['ruian-wolf', true, '/web/ruian-wolf/'], ['kitten', true, '/web/kitten/'], ['whale', false, '/packs/whale/'], ['lxk', true, '/web/lxk/']]);
+    expect(packs.map((p) => [p.id, p.builtin, p.base])).toEqual([['coo', true, '/web/coo/'], ['ruian-wolf', true, '/web/ruian-wolf/'], ['kitten', true, '/web/kitten/'], ['whale', false, '/packs/whale/'], ['lxk', true, '/web/lxk/'], ['yyq', true, '/web/yyq/']]);
   });
 
   it('refuses a word name a script could never write: a marker\'s separator in it, longer than an inline marker, or naming two words', () => {

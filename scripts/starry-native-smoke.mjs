@@ -67,8 +67,23 @@ try {
         }
         const profileState=JSON.parse(readFileSync(config,'utf-8'));
         assert.equal(profileState.worlds['desktop-pet'].skin.figure,'lxk');
+        const yyq = catalog.filter((p) => p.id === 'yyq');
+        assert.equal(yyq.length, 1);
+        assert.equal(yyq[0].base, '/web/yyq/');
+        assert.equal(yyq[0].removable, false);
+        const salute = await get('/web/yyq/poses/salute.webp');
+        assert.equal(salute.headers.get('content-type'), 'image/webp');
+        assert.equal(Buffer.from(await salute.arrayBuffer()).toString('ascii', 8, 16), 'WEBPVP8L');
+        assert((await get('/api/skin', { method: 'POST', headers: { 'content-type': 'application/json', origin: petURL.origin }, body: JSON.stringify({ skin: { figure: 'yyq' } }) })).ok);
+        for (let j = 0; j < 40; j++) {
+          const result = await (await query()).json();
+          const saved = JSON.parse(readFileSync(config, 'utf8'));
+          if (result.renderedFigure === 'yyq' && result.skin?.figure === 'yyq' && saved.worlds['desktop-pet'].skin.figure === 'yyq') break;
+          if (j === 39) throw Error('YYQ did not reach renderer or save');
+          await sleep(220);
+        }
         console.log('Fresh app startup verified: ' + JSON.stringify({ os: process.platform, arch: process.arch, ...observed,
-          guideCompleted:true, lxkBuiltIn:true, lxkRendered:true, savedSkin:'lxk' }));
+          guideCompleted:true, lxkBuiltIn:true, lxkRendered:true, yyqBuiltIn:true, yyqRendered:true, savedSkin:'yyq' }));
         process.exitCode = 0;
         break;
       }

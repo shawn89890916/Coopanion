@@ -405,6 +405,7 @@ export const BUILTIN_PACKS: ReadonlyArray<BuiltinPack> = [
   { dir: fileURLToPath(new URL('../web/whale/', import.meta.url)), base: '/web/whale/' },
   { dir: fileURLToPath(new URL('../web/kitten/', import.meta.url)), base: '/web/kitten/' },
   { dir: fileURLToPath(new URL('../web/lxk/', import.meta.url)), base: '/web/lxk/', fallback: true },
+  { dir: fileURLToPath(new URL('../web/yyq/', import.meta.url)), base: '/web/yyq/', fallback: true },
 ];
 
 /** The built-in packs and those installed under `roots` (each subdirectory one pack); problems are worded in `language`. */

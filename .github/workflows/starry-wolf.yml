@@ -1,7 +1,7 @@
 name: Starry Wolf — standalone candidates
 on:
   push:
-    branches: [review/starry-wolf-029]
+    branches: [review/starry-wolf-029, review/starry-wolf-030]
   workflow_dispatch:
 permissions:
   contents: read
@@ -69,6 +69,7 @@ jobs:
           test ! -e "$web/kitten" && test ! -e "$web/whale"
           diff -qr packages/cortico-world-desktop-pet/web/ruian-wolf "$web/ruian-wolf"
           diff -qr packages/cortico-world-desktop-pet/web/lxk "$web/lxk"
+          diff -qr packages/cortico-world-desktop-pet/web/yyq "$web/yyq"
           diff -qr app/icons "$root/app/icons"
           if [[ "$ARCH" == "$(node -p process.arch)" ]]; then
             ELECTRON_RUN_AS_NODE=1 "$runtime" scripts/check-native.cjs "$root" "$ARCH"

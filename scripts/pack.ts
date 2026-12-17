@@ -208,6 +208,12 @@ for (const name of ['figure.json', 'figure.js', 'README.txt', ...readdirSync(joi
   const a = readFileSync(join(approvedLxk, name)), b = readFileSync(join(lxk, name));
   if (!a.equals(b)) throw new Error('LXK packaged file differs: ' + name);
 }
+const yyq = join(ROOT, 'packages', 'cortico-world-desktop-pet', 'web', 'yyq');
+const yyqPoses = readdirSync(join(yyq, 'poses'));
+if (yyqPoses.length !== 12 || !yyqPoses.includes('salute.webp')) throw new Error('Incomplete YYQ appearance');
+for (const name of ['figure.json', 'figure.js', 'README.txt', ...yyqPoses.map((file) => join('poses', file))]) {
+  if (!readFileSync(join(yyq, name)).equals(readFileSync(join(web, 'yyq', name)))) throw new Error('YYQ packaged file differs: ' + name);
+}
 for (const name of ['icon.png', 'icon.ico', 'tray.png', 'tray@2x.png', 'trayTemplate.png', 'trayTemplate@2x.png']) {
   if (!readFileSync(join(ROOT, 'app', 'icons', name)).equals(readFileSync(join(packed, 'app', 'icons', name)))) throw new Error('Missing or incorrect Wolf icon: ' + name);
 }

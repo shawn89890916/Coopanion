@@ -29,3 +29,9 @@ Settings, history and appearance are separate from stock Coopanion. The app uses
 LXK is bundled as an optional appearance. A locally imported LXK takes precedence and is never silently replaced. 27 package files are copied byte-for-byte from the [approved LXK 2.0.0 source](https://github.com/shawn89890916/Coopanion/tree/566c2f831bd73c51b9f51d1a2ee6285f6a3205e8/skins/lxk) (ZIP SHA-256 `9e522595463701afa5476985f54d7a64c3020d44a22c1d04e600cfa921f35b3a`). Only the finished licensed appearances are included; see the package notice for the limited portrait permission. The product icon uses a crop of the original Starry Wolf sprite and no portrait assets.
 
 LXK 是可选内置外观，已导入的同名外观优先，不会被自动替换。其成品来自上述精确版本。应用新图标裁自星星小狼原图，不包含真人肖像。独立版基于 Pal-AI-Lab/Coopanion 修改，并非原作者官方发行。
+
+## 0.2.30 additions / 新增内容
+
+YYQ is an optional built-in appearance. The finished artwork uses photo cutouts with consent. Original photos are not included. Permission does not cover independent use of the portrait or endorsement. Starry Wolf remains the default.
+
+YYQ 为可选内置形象，经本人同意使用照片抠图制作，仅随包提供成品，不包含原照片。授权不包含另行使用肖像或代言。默认仍为星星小狼。
