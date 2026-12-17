@@ -1,5 +1,13 @@
 # Starry Wolf · 星星小狼
 
+## 0.2.31
+
+- 星星小狼、LXK 和 YYQ 在桌面走路、跑步和转身时，脚步更贴合移动速度
+- 三款桌宠的影子缩到脚下，YYQ 不再拖着一大块影子
+
+- Starry Wolf, LXK, and YYQ now walk, run, and turn with footsteps that match their movement
+- The three pets’ shadows now sit closer to their feet, so YYQ no longer casts an oversized shadow
+
 ## 0.2.30
 
 - 装扮里新增 YYQ 校服形象，可以试试敬礼

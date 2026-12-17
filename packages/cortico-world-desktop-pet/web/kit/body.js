@@ -158,6 +158,9 @@ const SCRUFF_Y = 36;
  * return `{ part }`: the part pressed (one of the manifest's `parts`), carried by the touch event.
  * `figure.particles: false` leaves out the kit's hearts, tears, z's, notes and dust.
  * `figure.holdsAltitude: true` sets a free body dropped onto another display (`dropAt`) down where it is, without a fall.
+ * `figure.rasterLocomotion` opts into a distance-driven gait and a brief, planted turn on reversal.
+ * A raster figure may supply `figure.groundContact` with {x,width,depth} in the logo plane, from
+ * the standing shoe silhouette (not image dimensions). Original figures keep their native shadow.
  * `figure.setSkin(skin)` hears each skin change.
  */
 export function createPet(els, opts) {
@@ -175,6 +178,7 @@ export function createPet(els, opts) {
   const startFacing = opts.startFacing === -1 ? -1 : 1;
   const pet = {
     x: 260, fy: 0, gy: 0, gvy: 0, targetY: 0, vx: 0, vy: 0, facing: startFacing, faceVis: startFacing, mode: 'idle', modeT: 0, dur: 0, target: 0,
+    rasterSpeed: 0, rasterPhase: 0,
     speed: 0, stride: 0, lift: 0, bob: 0, phase: 0, lastHalf: 0, lean: 0, tilt: 0, tiltV: 0,
     sq: 0, sqv: 0, sitK: 0, stretch: 0, low: 0, gap: [50, 50], look: [0, 0], drowse: 0,
     feet: STAND.map(l => [l[2], l[3]]), blinkT: 1.5, blinkAge: 9, expr: null, exprUntil: 0,
@@ -279,6 +283,13 @@ export function createPet(els, opts) {
     }
     // a walk or run asked for as a word is done once the body stops going, whatever stopped it
     if ((prev === 'walk' || prev === 'run') && pet.walkWord && m !== prev) { onEvent('done', { word: pet.walkWord }); pet.walkWord = null; }
+    if (custom?.rasterLocomotion === true) {
+      const before = prev === 'walk' || prev === 'run', after = m === 'walk' || m === 'run';
+      if (before !== after) {
+        pet.rasterPhase = 0;
+        pet.speed = 0;
+      }
+    }
     pet.mode = m; pet.modeT = 0; pet.turned = false; pet.startle = false; pet.skid = false; pet.cue = 0;
     Object.assign(pet, o);
     if (prev !== m) onEvent('mode', { mode: m });
@@ -442,7 +453,7 @@ export function createPet(els, opts) {
   function step(dt) {
     // a frame that took no time has nothing to advance, and the horizontal speed below divides by its length
     if (!(dt > 0 && dt < Infinity)) return;
-    T += dt; pet.modeT += dt;
+    T += dt; pet.modeT += dt; pet.rasterSpeed = 0;
     A = anchors();
     const m = pet.mode, mt = pet.modeT;
     // an extent that follows the skin, or a lopsided body turning round, can widen the body where it stands; carried and flying bodies keep to the edges on their own
@@ -483,7 +494,19 @@ export function createPet(els, opts) {
         // the target is kept as asked and resolved each step: a body that widens on the way and narrows again still ends at the edge it was sent to
         const run = m === 'run', d = walkEnd(pet.target) - pet.x, dy = walkTarget(pet.targetY) - pet.gy, dist = Math.hypot(d, dy), dir = Math.sign(d) || pet.facing;
         // a free body walking up or down the stage keeps the way it faces
-        if (!freeGround || Math.abs(d) > 2) pet.facing = dir;
+        const orient = !freeGround || Math.abs(d) > 2;
+        const raster = custom?.rasterLocomotion === true;
+        if (raster && orient && dir !== pet.facing && pet.speed > 7) {
+          // Plant the shoes before turning. Don't use the old velocity to slide
+          // backwards on the first frame of a new command.
+          pet.speed *= Math.exp(-22 * dt);
+          leanT = 0;
+          if (pet.speed > 7) break;
+          pet.speed = 0; pet.modeT = 0; pet.rasterPhase = 0;
+          pet.facing = dir;
+          break;
+        }
+        if (orient) pet.facing = dir;
         const vMax = run ? 250 : 78;
         const vT = Math.min(vMax, run ? dist * 4 + 20 : dist * 3 + 14);
         strideT = run ? 17 : 10; liftT = run ? 15 : 8; bobT = run ? 7 : 3; rate = run ? 4.4 : 2.1;
@@ -494,6 +517,14 @@ export function createPet(els, opts) {
         pet.speed = lerp(pet.speed, desired, ease(run ? 6 : 9, dt));
         const go = Math.min(dist, pet.speed * dt);
         if (dist > 0) { pet.x += d / dist * go; pet.gy += dy / dist * go; pet.fy = pet.gy; }
+        if (raster) {
+          // At the regular desktop scale the Coo benchmark is about 19 px a
+          // walking step and 28 px a running step. Tie phase to actual travel;
+          // a slow/held body doesn't march against the floor or background.
+          const stridePx = clamp((run ? 28 : 19) * (S / .62), 7, 42);
+          pet.rasterSpeed = go / dt;
+          pet.rasterPhase = (pet.rasterPhase + Math.PI * go / stridePx) % (2 * Math.PI);
+        }
         const k = clamp(pet.speed / vMax, 0, 1);
         strideT *= .4 + .6 * k; liftT *= .4 + .6 * k;
         pet.phase += Math.PI * 2 * rate * dt * Math.max(.35, k);
@@ -797,6 +828,9 @@ export function createPet(els, opts) {
     custom.draw(petG, face, {
       look: pet.look, legs, low: pet.low, t: T, blink, eyeClose, acc: skin, swing: pet.swing,
       face: fname, mode: pet.mode, modeT: pet.modeT, talk: pet.talkK, status: pet.status, drowse: pet.drowse, sit: pet.sitK, facing: pet.faceVis, tilt: pet.tilt, lean, groupRot: rot, gesture,
+      ...(custom.rasterLocomotion === true && (pet.mode === 'walk' || pet.mode === 'run') && {
+        gait: { phase: pet.rasterPhase, speed: pet.rasterSpeed },
+      }),
     });
 
     if (custom.outline) {
@@ -814,7 +848,12 @@ export function createPet(els, opts) {
     // a free body held up casts its shadow just under it, there being no floor below it to fall to
     const shadowY = freeGround && drag ? footY + 40 * S : groundY();
     const k = clamp(1 - (shadowY - footY) / 420, .3, 1);
-    const shadow = [f(AX), f(shadowY - 2), f(72 * S * k * (1 + pet.sq * .5)), f(10 * S * k + 1), f(k)];
+    const support = custom.groundContact;
+    const fitted = support && [support.x,support.width,support.depth].every(Number.isFinite)
+      && support.x >= 0 && support.x <= 256 && support.width > 0 && support.width <= 256 && support.depth > 0 && support.depth <= 32;
+    const shadow = fitted
+      ? [f(AX + (support.x-128) * S * pet.faceVis), f(shadowY - 2), f(support.width / 2 * S * k), f(support.depth * S * k + 1), f(k)]
+      : [f(AX), f(shadowY - 2), f(72 * S * k * (1 + pet.sq * .5)), f(10 * S * k + 1), f(k)];
     if (shadow.join() !== drawn.shadow) {
       ['cx', 'cy', 'rx', 'ry', 'opacity'].forEach((name, i) => shadowEl.setAttribute(name, shadow[i]));
       drawn.shadow = shadow.join();
