@@ -1,5 +1,5 @@
 /** Fresh hosted CI runner only. The app under test is the extracted, unmodified distributable. */
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
@@ -14,11 +14,15 @@ const exe = resolve(process.argv[2]);
 const win = process.platform === 'win32';
 assert.equal(basename(exe), win ? 'Starry Wolf.exe' : 'Starry Wolf');
 const profile = join(win ? process.env.APPDATA : join(homedir(), 'Library', 'Application Support'), 'Starry Wolf');
-assert.equal(existsSync(profile), false, 'Never test on an existing profile');
+const retention = process.env.STARRY_VERIFY_RETAINED === '1';
+assert.equal(existsSync(profile), retention, 'Use only the disposable hosted profile for the requested test');
 const config = join(profile, 'home', 'companion', 'config.json');
+const before = retention ? JSON.parse(readFileSync(config,'utf8')).worlds['desktop-pet'] : null;
+const guider = join(profile,'home','companion','guide.json');
+const guideBefore = retention ? readFileSync(guider,'utf8') : null;
 const env = { ...process.env };
 for (const key of Object.keys(env)) if (/^(ACTIONS_|GITHUB_|GH_|CORTICO_|COOPANION_|ELECTRON_)/.test(key)) delete env[key];
-const child = spawn(exe, ['--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1'], { env, stdio: 'ignore', cwd: process.env.RUNNER_TEMP });
+const child = spawn(exe, ['--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1', ...(process.env.STARRY_NATIVE_DPR ? ['--force-device-scale-factor='+process.env.STARRY_NATIVE_DPR] : [])], { env, stdio: 'ignore', cwd: process.env.RUNNER_TEMP });
 let observed;
 const query = () => fetch('http://127.0.0.1:17889/api/webui/providers/world%3Adesktop-pet/panels/pet/state', {
   method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"args":[]}',
@@ -35,6 +39,17 @@ try {
       if (!response.ok) { observed = { status: response.status }; continue; }
       const { connected, inWindow, onDesktop, skin, renderedFigure, dressUrl, url } = await response.json();
       observed = { connected, inWindow, onDesktop, selected: skin?.figure, renderedFigure };
+      if(retention && connected && inWindow && onDesktop && skin?.figure === before.skin.figure && renderedFigure === skin.figure){
+        testingLxk = true;
+        const after = JSON.parse(readFileSync(config,'utf8')).worlds['desktop-pet'];
+        assert.equal(after.skin.figure, before.skin.figure);
+        assert.equal(after.window.scale, before.window.scale);
+        assert.equal(readFileSync(guider,'utf8'), guideBefore);
+        await checkPackagedWalk(profile, url, skin.figure);
+        console.log('0.2.30 -> 0.2.31 Windows profile verified:', JSON.stringify({ skin:after.skin.figure, scale:after.window.scale }));
+        process.exitCode=0;
+        break;
+      }
       if (connected && inWindow && onDesktop && renderedFigure === 'ruian-wolf' && skin?.figure === 'ruian-wolf') {
         const settings = JSON.parse(readFileSync(config, 'utf8'));
         assert.equal(settings.worlds['desktop-pet'].skin.figure, 'ruian-wolf');
@@ -95,5 +110,9 @@ try {
   }
   if (process.exitCode !== 0) throw Error('No visible native Starry Wolf: ' + JSON.stringify(observed));
 } finally {
-  if (child.exitCode === null) child.kill('SIGTERM');
+  if (child.exitCode === null) {
+    if (win && process.env.STARRY_AUDIT_PIPELINE === '1') {
+      try { execFileSync(join(process.env.SystemRoot,'System32','taskkill.exe'),['/PID',String(child.pid),'/T','/F'],{windowsHide:true,stdio:'ignore'}); } catch {}
+    } else child.kill('SIGTERM');
+  }
 }

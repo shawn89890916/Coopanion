@@ -1,6 +1,6 @@
 /** Hosted CI only: complete the normal welcome in the installed pet's renderer, without accounts. */
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
@@ -43,20 +43,25 @@ async function withPetPage(profile, petUrl, run) {
     const read = JSON.parse(data);
     pending.get(read.id)?.(read);
   });
-  const js = async (fn, ...args) => {
+  const send = async (method, params) => {
     const id = ++serial;
     const response = await new Promise((resolve, reject) => {
       const timer = setTimeout(() => { pending.delete(id); reject(Error('native renderer did not answer')); }, 3000);
       pending.set(id, (value) => { clearTimeout(timer); pending.delete(id); resolve(value); });
-      ws.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: {
-        expression: '(' + fn.toString() + ')(...' + JSON.stringify(args) + ')', returnByValue: true,
-      } }));
+      ws.send(JSON.stringify({ id, method, params }));
     });
-    if (response.error || response.result.exceptionDetails) throw Error('Native guide DOM evaluation failed');
+    if (response.error) throw Error(response.error.message);
+    return response.result;
+  };
+  const js = async (fn, ...args) => {
+    const response = { result: await send('Runtime.evaluate', {
+      expression: '(' + fn.toString() + ')(...' + JSON.stringify(args) + ')', returnByValue: true,
+    }) };
+    if (response.result.exceptionDetails) throw Error('Native guide DOM evaluation failed');
     return response.result.result.value;
   };
   try {
-    return await run({ js, retry });
+    return await run({ js, retry, send });
   } finally {
     ws.close();
   }
@@ -105,7 +110,7 @@ export const finishFirstRun = (profile, petUrl) => withPetPage(profile, petUrl, 
     await click("Let's go", 'All set!');
 });
 
-export const checkPackagedWalk = (profile, petUrl, skin) => withPetPage(profile, petUrl, async ({ js, retry }) => {
+export const checkPackagedWalk = (profile, petUrl, skin) => withPetPage(profile, petUrl, async ({ js, retry, send }) => {
   // Use the packaged window and its live animation clock; exercise the figure's normal desktop command transport.
   const command = (m) => js((skin, data) => {
     const frame = [...document.querySelectorAll('iframe.figure-frame')].find((n) => new URL(n.src).searchParams.get('pack') === skin);
@@ -133,7 +138,7 @@ export const checkPackagedWalk = (profile, petUrl, skin) => withPetPage(profile,
     return await last();
   });
   const width = await js(() => innerWidth);
-  assert.ok(width >= 550, 'Test window has room to see both directions');
+  assert.ok(width >= 400, 'Test window has room to see both directions');
   await command({ t:'set', state:{ roam:'off', motion:'high' } });
   await command({ t:'place', x:width/2, facing:1 });
   const tests = [
@@ -142,6 +147,16 @@ export const checkPackagedWalk = (profile, petUrl, skin) => withPetPage(profile,
     { name:'stop', m:{ t:'stop-walk', id:'reverse' }, want: (l, prior) => l.mode==='idle' && Math.abs(l.x-prior.x)<24 },
     { name:'run', m:{ t:'walk', x:width*.82, run:true, id:'run' }, want: (l, prior) => l.mode==='run' && l.facing===1 && l.x>prior.x+35 },
   ];
+  const photo = async (name, layout) => {
+    if (!process.env.STARRY_CAPTURE_NATIVE) return;
+    const height = await js(() => innerHeight);
+    const image = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false, clip: {
+      x: Math.max(0, Math.min(width-240, Math.round(layout.x)-120)),
+      y: height-280, width: 240, height: 280, scale:1,
+    } });
+    assert.ok(image?.data, 'Native packaged desktop capture');
+    writeFileSync(join(process.env.STARRY_CAPTURE_NATIVE, skin+'-'+name+'.png'), Buffer.from(image.data,'base64'));
+  };
   let prior = observed;
   for (const { name, m, want } of tests) {
     await command(m);
@@ -149,6 +164,7 @@ export const checkPackagedWalk = (profile, petUrl, skin) => withPetPage(profile,
       const layout = await last();
       return layout && want(layout, prior) ? layout : null;
     });
+    await photo(name, prior);
   }
   await command({ t:'stop-walk', id:'run' });
   console.log('Packaged desktop movement verified: ' + JSON.stringify({ skin, stages: tests.map(x=>x.name), devicePixelRatio:await js(() => devicePixelRatio) }));

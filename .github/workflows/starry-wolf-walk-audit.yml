@@ -1,0 +1,79 @@
+name: Starry Wolf — audit the exact tested Windows ZIP
+on:
+  push:
+    branches: [audit/starry-wolf-walk-shadow]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    if: github.repository == 'shawn89890916/Coopanion'
+    runs-on: windows-latest
+    timeout-minutes: 28
+    strategy:
+      fail-fast: false
+      matrix:
+        scale: [1, 2]
+    env:
+      STARRY_RUNNER: github-hosted
+      STARRY_AUDIT_PIPELINE: '1'
+      STARRY_CHECK_PACKAGED_WALK: '1'
+      STARRY_NATIVE_DPR: ${{ matrix.scale }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - name: Match the exact reviewed Windows assets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo=shawn89890916/Coopanion
+          id=17122442389
+          digest=73158d2f78816d7668a842f5eca99bd1e8628696f8523ae98ec1f05e8435e936
+          source=39984f004d030da5a6077c8ef3b3678d07fbab2b
+          gh api "repos/$repo/actions/artifacts/$id" | jq -e --arg sha "$source" --arg d "sha256:$digest" '.digest==$d and .expired==false and .name=="Starry-Wolf-walk-shadow-win-x64" and .workflow_run.id==50066403445 and .workflow_run.head_sha==$sha'
+          gh api "repos/$repo/actions/runs/50066403445" | jq -e --arg sha "$source" '.head_sha==$sha and .conclusion=="success"'
+          gh api "repos/$repo/actions/artifacts/$id/zip" > candidate.zip
+          echo "$digest  candidate.zip" | sha256sum --check -
+          mkdir exact current previous
+          7z x -y -oexact candidate.zip > /dev/null
+          test "$(cat exact/SOURCE-REVISION.txt)" = "https://github.com/$repo/tree/$source"
+          (cd exact && sha256sum --check SHA256SUMS)
+          cp exact/SHA256SUMS native-package-sha.txt
+          curl -fLsS --retry 3 'https://github.com/shawn89890916/Coopanion/releases/download/starry-wolf-0.2.30/Starry-Wolf-0.2.30-win-x64-portable.zip' -o previous.zip
+          echo '202547c1eafcd6804ad6204a8cfafacd7922f4dc212e4b8ecade5c1adf6e7b41  previous.zip' |sha256sum --check -
+          7z x -y -oprevious previous.zip > /dev/null
+          7z x -y -ocurrent exact/Starry-Wolf-0.2.31-win-x64-portable.zip > /dev/null
+      - name: Capture movement from both installed executables; upgrade an actual old profile
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $base = $PWD.Path
+          New-Item -ItemType Directory -Path @('walk-samples/before','walk-samples/after','walk-samples/upgrade') -Force | Out-Null
+          $env:STARRY_CAPTURE_NATIVE = Join-Path $base 'walk-samples/before'
+          node scripts/starry-native-smoke.mjs 'previous/Starry Wolf.exe' | Tee-Object 'walk-samples/before.txt'
+          $profile = Join-Path $env:APPDATA 'Starry Wolf'
+          $config = Join-Path $profile 'home/companion/config.json'
+          $env:WALK_TEST_PROFILE = $config
+          node -e 'const fs=require("node:fs"),p=process.env.WALK_TEST_PROFILE,x=JSON.parse(fs.readFileSync(p)); let pet=x.worlds["desktop-pet"]; if(pet.skin.figure!=="yyq")throw Error("Old executable did not save YYQ"); (pet.window ??= {}).scale=1.25; fs.writeFileSync(p,JSON.stringify(x,null,2)+"\n")'
+          $env:STARRY_CAPTURE_NATIVE = Join-Path $base 'walk-samples/upgrade'
+          $env:STARRY_VERIFY_RETAINED='1'
+          node scripts/starry-native-smoke.mjs 'current/Starry Wolf.exe' | Tee-Object 'walk-samples/upgrade.txt'
+          Remove-Item Env:STARRY_VERIFY_RETAINED
+          Move-Item -LiteralPath $profile -Destination (Join-Path $env:RUNNER_TEMP 'Starry-Wolf-audited-old-profile')
+          $env:STARRY_CAPTURE_NATIVE = Join-Path $base 'walk-samples/after'
+          node scripts/starry-native-smoke.mjs 'current/Starry Wolf.exe' | Tee-Object 'walk-samples/after.txt'
+          Copy-Item -LiteralPath 'native-package-sha.txt' -Destination 'walk-samples/native-package-sha.txt'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: Starry-Wolf-verified-windows-compare-${{ matrix.scale }}
+          path: walk-samples/
+          if-no-files-found: warn
+          retention-days: 5
