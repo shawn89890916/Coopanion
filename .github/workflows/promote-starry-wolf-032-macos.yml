@@ -1,0 +1,98 @@
+name: Promote tested Starry Wolf macOS 0.2.32
+on:
+  push:
+    branches: [promote/starry-wolf-032-macos]
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: starry-wolf-promotion-mac-032
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.repository == 'shawn89890916/Coopanion' && github.ref == 'refs/heads/promote/starry-wolf-032-macos'
+    runs-on: ubuntu-latest
+    timeout-minutes: 23
+    env:
+      SOURCE: 'cc56855050f666e9150f464bf0a55d2fa890fbc7'
+      RUN: '50190785820'
+      TAG: starry-wolf-0.2.32
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.SOURCE }}
+          submodules: recursive
+          persist-credentials: false
+      - name: Verify exact native DMGs and release matching source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" | jq -e --arg source "$SOURCE" --arg repo "$GITHUB_REPOSITORY" '.head_repository.full_name==$repo and .head_sha==$source and .head_branch=="review/starry-wolf-032-macos" and .path==".github/workflows/starry-wolf-walk-shadow.yml" and .event=="push" and .status=="completed" and .conclusion=="success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/jobs" | jq -e '(.jobs|map(.name)|sort)==["package (macos-15, arm64, mac)","package (macos-15-intel, x64, mac)"] and (.jobs|all(.conclusion=="success"))'
+          mkdir release-files
+          for arch in x64 arm64; do
+            name=Starry-Wolf-032-candidate-mac-$arch
+            file=Starry-Wolf-0.2.32-mac-$arch.dmg
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/artifacts?name=$name" > "$RUNNER_TEMP/$arch.json"
+            jq -e --arg run "$RUN" --arg sha "$SOURCE" --arg name "$name" '.total_count==1 and (.artifacts[0] | .name==$name and .expired==false and (.digest|test("^sha256:[0-9a-f]{64}$")) and (.workflow_run.id|tostring)==$run and .workflow_run.head_sha==$sha)' "$RUNNER_TEMP/$arch.json"
+            id="$(jq -r .artifacts[0].id "$RUNNER_TEMP/$arch.json")"
+            sha="$(jq -r .artifacts[0].digest "$RUNNER_TEMP/$arch.json" | cut -d: -f2)"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$RUNNER_TEMP/$arch.zip"
+            echo "$sha  $RUNNER_TEMP/$arch.zip" | sha256sum --check -
+            dest="$RUNNER_TEMP/check-$arch"
+            mkdir "$dest"
+            unzip -q "$RUNNER_TEMP/$arch.zip" "$file" LICENSE STARRY-WOLF.md SOURCE-REVISION.txt CHANGELOG.md SHA256SUMS SMOKE.txt UPGRADE.txt SIGNATURE.txt -d "$dest"
+            test "$(cat "$dest/SOURCE-REVISION.txt")" = "https://github.com/$GITHUB_REPOSITORY/tree/$SOURCE"
+            cmp LICENSE "$dest/LICENSE"
+            cmp STARRY-WOLF.md "$dest/STARRY-WOLF.md"
+            cmp CHANGELOG.md "$dest/CHANGELOG.md"
+            (cd "$dest"; test "$(sha256sum "$file")" = "$(cat SHA256SUMS)")
+            sed -n 's/^Fresh app startup verified: //p' "$dest/SMOKE.txt" | jq -e --arg arch "$arch" '.os=="darwin" and .arch==$arch and .onDesktop==true and .selected=="ruian-wolf" and .guideCompleted==true and .lxkRendered==true and .yyqRendered==true'
+            sed -n 's/^Packaged desktop movement verified: //p' "$dest/SMOKE.txt" | jq -se 'length==3 and (map(.skin)|sort)==["lxk","ruian-wolf","yyq"] and all(.stages==["right","reverse","stop","run"])'
+            grep -F "Native macOS upgrade preserved LXK, scale 1.25 and completed welcome: $arch" "$dest/UPGRADE.txt"
+            grep -Fx 'Signature=adhoc' "$dest/SIGNATURE.txt"
+            cp "$dest/$file" release-files/
+          done
+          wolf=packages/cortico-world-desktop-pet
+          mkdir source
+          git archive HEAD -- . ":(exclude)$wolf/web/whale" ":(exclude)$wolf/web/kitten" ":(exclude)$wolf/web/speech/zh.ogg" ":(exclude)$wolf/web/speech/zh.json" ":(exclude)$wolf/examples" ":(exclude)image" ":(exclude)docs/images" | tar xf - -C source
+          mkdir -p source/vendor/cortico
+          git -C vendor/cortico archive HEAD | tar xf - -C source/vendor/cortico
+          test -f source/LICENSE
+          test -f source/vendor/cortico/LICENSE
+          test -f "source/$wolf/web/ruian-wolf/ASSET-PROVENANCE.md"
+          test -f "source/$wolf/web/lxk/README.txt"
+          test -f "source/$wolf/web/yyq/README.txt"
+          printf 'https://github.com/%s/tree/%s\n' "$GITHUB_REPOSITORY" "$SOURCE" > source/SOURCE-REVISION.txt
+          tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$(git show -s --format=%ct "$SOURCE")" -C source -cf - . | gzip -n > release-files/Starry-Wolf-0.2.32-source.tar.gz
+          (cd release-files; sha256sum Starry-Wolf-* > SHA256SUMS; sha256sum --check SHA256SUMS)
+      - name: Publish Mac-only non-latest release and verify delivered bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          before=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          test "$(gh api repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$TAG --jq 'length')" = 0
+          existing="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | .tag_name')"
+          if grep -Fxq "$TAG" <<< "$existing"; then exit 1; fi
+          { sed -n '/^## 0.2.32$/,/^## 0.2.31$/p' CHANGELOG.md | head -n -1; printf '\n仅 macOS Apple 芯片和 Intel，临时签名，未通过 Apple 公证；Windows 仍为 0.2.31。\n\nmacOS only (Apple silicon and Intel), ad-hoc signed, not notarized. Windows remains at 0.2.31.\n\nSource: https://github.com/%s/tree/%s\n' "$GITHUB_REPOSITORY" "$SOURCE"; } > "$RUNNER_TEMP/release-notes.md"
+          gh release create "$TAG" release-files/* --draft --target "$SOURCE" --title "Starry Wolf 0.2.32 · 星星小狼 · macOS" --notes-file "$RUNNER_TEMP/release-notes.md" --latest=false
+          id="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq ".[] | select(.tag_name == \"$TAG\") | .id")"
+          gh api "repos/$GITHUB_REPOSITORY/releases/$id" > "$RUNNER_TEMP/draft.json"
+          jq -e --arg sha "$SOURCE" '.target_commitish==$sha and .draft==true and (.assets|length)==4' "$RUNNER_TEMP/draft.json"
+          for f in release-files/*; do
+            digest="sha256:$(sha256sum "$f" | cut -d' ' -f1)"
+            jq -e --arg name "$(basename "$f")" --arg digest "$digest" '.assets | any(.name==$name and .digest==$digest and .state=="uploaded")' "$RUNNER_TEMP/draft.json"
+          done
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$id" -f tag_name="$TAG" -f target_commitish="$SOURCE" -F draft=false -F prerelease=false -f make_latest=false --jq '{tag_name,draft,published_at,html_url}'
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha | grep -Fx "$SOURCE"
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name | grep -Fx "$before"
+          mkdir -p "$RUNNER_TEMP/public"
+          for f in release-files/*; do
+            name="$(basename "$f")"
+            curl --fail --silent --show-error --location --retry 5 "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$name" -o "$RUNNER_TEMP/public/$name"
+            cmp "$f" "$RUNNER_TEMP/public/$name"
+            sha256sum "$f"
+          done
