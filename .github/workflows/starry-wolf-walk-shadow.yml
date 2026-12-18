@@ -102,6 +102,17 @@ jobs:
             lipo "$installed" -verify_arch "$(if [[ "$ARCH" == x64 ]]; then echo x86_64; else echo arm64; fi)"
           fi
           node -p "process.platform + ' ' + process.arch"
+          legacy="$RUNNER_TEMP/legacy-image"
+          curl --fail --silent --show-error --location --retry 3 "https://github.com/$GITHUB_REPOSITORY/releases/download/starry-wolf-0.2.29/Starry-Wolf-0.2.29-mac-$ARCH.dmg" -o "$RUNNER_TEMP/legacy.dmg"
+          hdiutil attach -readonly -nobrowse -mountpoint "$legacy" "$RUNNER_TEMP/legacy.dmg"
+          trap 'hdiutil detach "$legacy"; hdiutil detach "$mount"' EXIT
+          ditto "$legacy/Starry Wolf.app" "$RUNNER_TEMP/Old Starry Wolf.app"
+          /usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$RUNNER_TEMP/Old Starry Wolf.app/Contents/Info.plist" | grep -x 0.2.29
+          /usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' 'verify/Starry Wolf.app/Contents/Info.plist' | grep -x 0.2.32
+          node scripts/starry-macos-upgrade.mjs "$RUNNER_TEMP/Old Starry Wolf.app/Contents/MacOS/Starry Wolf" prepare-old | tee candidate/UPGRADE.txt
+          node scripts/starry-macos-upgrade.mjs "$installed" verify-upgrade | tee -a candidate/UPGRADE.txt
+          mv "$HOME/Library/Application Support/Starry Wolf" "$RUNNER_TEMP/audited-upgrade-profile"
+          codesign -dv --verbose=4 "verify/Starry Wolf.app" 2>&1 | tee candidate/SIGNATURE.txt
           node scripts/starry-native-smoke.mjs "$installed" | tee candidate/SMOKE.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
