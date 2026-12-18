@@ -5,3 +5,6 @@ scratch/
 *.log
 promo/assets/bgm.mp3
 packages/cortico-world-desktop-pet/scripts/speech-bank/.cache/
+
+# Verified build-time assets for offline Photo Pet
+/packages/cortico-world-desktop-pet/web/photo-cutout/

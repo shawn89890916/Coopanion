@@ -49,7 +49,7 @@ async function withPetPage(profile, petUrl, run) {
       const timer = setTimeout(() => { pending.delete(id); reject(Error('native renderer did not answer')); }, 3000);
       pending.set(id, (value) => { clearTimeout(timer); pending.delete(id); resolve(value); });
       ws.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: {
-        expression: '(' + fn.toString() + ')(...' + JSON.stringify(args) + ')', returnByValue: true,
+        expression: '(' + fn.toString() + ')(...' + JSON.stringify(args) + ')', returnByValue: true, awaitPromise: true,
       } }));
     });
     if (response.error || response.result.exceptionDetails) throw Error('Native guide DOM evaluation failed');
@@ -152,4 +152,59 @@ export const checkPackagedWalk = (profile, petUrl, skin) => withPetPage(profile,
   }
   await command({ t:'stop-walk', id:'run' });
   console.log('Packaged desktop movement verified: ' + JSON.stringify({ skin, stages: tests.map(x=>x.name), devicePixelRatio:await js(() => devicePixelRatio) }));
+});
+
+export const checkPackagedPhotoMaker = (profile, petUrl) => withPetPage(profile, petUrl, async ({ js, retry }) => {
+  const fixture = readFileSync(new URL('../tests/fixtures/photo-pet/fictional-head.jpg', import.meta.url)).toString('base64');
+  assert(await js(() => {
+    const frame=document.createElement('iframe');
+    frame.id='native-photo-check';
+    // Exercise the actual same-origin wardrobe inside the shipped Electron renderer.
+    frame.src='/dress';
+    frame.style.cssText='position:fixed;inset:0;width:100%;height:100%;z-index:10000;background:white;';
+    document.body.append(frame);
+    return !!frame;
+  }));
+  const invoke = (action, source = '') => js((action, source) => {
+    const f=document.querySelector('#native-photo-check'), d=f?.contentDocument, w=f?.contentWindow;
+    if(!d||!w)return false;
+    const pick=(s)=>d.querySelector(s);
+    if(action==='open'){
+      const b=pick('.make-photo-pet');
+      if(!b)return false; b.click(); return true;
+    }
+    if(action==='first'||action==='second'){
+      const field=pick('#ppm-photo');
+      if(!field||field.disabled)return false;
+      if(action==='second'){
+        const details=pick('.ppm-extra'), wave=pick('[data-slot=wave]');
+        if(!details||!wave||wave.disabled)return false;
+        details.open=true;wave.click();
+      }
+      const data=Uint8Array.from(atob(source),c=>c.charCodeAt(0));
+      const dt=new w.DataTransfer();
+      dt.items.add(new w.File([data],action+'.jpg',{type:'image/jpeg'}));
+      field.files=dt.files;field.dispatchEvent(new w.Event('change',{bubbles:true}));return true;
+    }
+    if(action==='cutout'){
+      const auto=pick('.ppm-auto:not([hidden]) input');
+      return Boolean(auto?.checked && pick('.ppm[data-photo-ready]'));
+    }
+    if(action==='save'){
+      const b=pick('.ppm-set');
+      if(!b||b.disabled)return false;b.click();return true;
+    }
+    if(action==='close'){
+      if(pick('.ppm'))return false;
+      f.remove();return true;
+    }
+    return false;
+  },action,source);
+  await retry('open the shipped photo maker',()=>invoke('open'));
+  assert(await invoke('first',fixture));
+  await retry('run local photo cutout',()=>invoke('cutout'));
+  assert(await invoke('second',fixture));
+  await retry('run second local photo cutout',()=>invoke('cutout'));
+  assert(await invoke('save'));
+  await retry('import and apply within the app',()=>invoke('close'));
 });

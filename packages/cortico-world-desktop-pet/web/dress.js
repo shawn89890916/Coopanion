@@ -40,6 +40,7 @@ import { bindAppearance, hostDressDialogs } from './appearance.js';
 import { localDressDialogs } from './dist/dress-dialog.js';
 import { mountHints } from './hints.js';
 import { setMotionChoice, watchMotion } from './motion-level.js';
+import { createPhotoPetInstaller } from './photo-pet-install.js';
 watchMotion(window);
 bindAppearance(document, window);
 /** The settings window's dialog when the page is embedded in it; null when the page draws its own. */
@@ -49,6 +50,27 @@ const dialogs = hostDressDialogs(document, window) ?? localDressDialogs(document
 mountHints(document);
 
 const $ = (s) => document.querySelector(s);
+let photoMaker, openingPhotoMaker = false;
+const photoInstaller = createPhotoPetInstaller({
+  signal: dialogStop.signal,
+  canInstall: () => packStatus.importable && !importDialog.active,
+  onChanged: () => loadPacks(),
+});
+async function openPhotoMaker(button) {
+  if (openingPhotoMaker || dialogStop.signal.aborted || importDialog.active) return;
+  openingPhotoMaker = true;
+  try {
+    if (!photoMaker) {
+      const [{ mountPhotoPetMaker }, { cutOutPhoto }] = await Promise.all([import('./photo-pet-maker.js'), import('./photo-pet-cutout.js')]);
+      if (dialogStop.signal.aborted) return;
+      photoMaker = mountPhotoPetMaker({ install: build => photoInstaller.install(build), cutout: cutOutPhoto }, document);
+    }
+    if (!importDialog.active) photoMaker.open(button);
+  } catch {
+    $('#saved').textContent = t('dress.offline');
+  } finally { openingPhotoMaker = false; }
+}
+dialogStop.signal.addEventListener('abort', () => photoMaker?.close(), { once: true });
 
 // Coo's drawing classes for the tiles; the page's own colours follow Coo's palette
 const cooStyle = document.createElement('style'), skinStyle = document.createElement('style');
@@ -260,6 +282,11 @@ function renderFigure() {
     b.title = t('import.title');
     b.addEventListener('click', () => { sfx.tick(); importDialog.choose(); });
     opts.appendChild(b);
+    const make = el('button', 'opt wide figure make-photo-pet', '<svg viewBox="0 0 52 52" aria-hidden="true"><rect x="12" y="17" width="28" height="24" rx="4"/><path d="M19 17l3-5h8l3 5"/><circle cx="26" cy="29" r="6"/></svg><span></span>');
+    make.type = 'button';
+    make.querySelector('span').textContent = language().startsWith('zh') ? (language() === 'zh-Hant' ? '照片桌寵' : '照片桌宠') : 'Photo Pet';
+    make.addEventListener('click', () => { sfx.tick(); void openPhotoMaker(make); });
+    opts.appendChild(make);
   }
   box.appendChild(opts);
   if (packStatus.problems.length) {
@@ -660,6 +687,7 @@ const importDialog = (() => {
   }
 
   return {
+    get active() { return working || !!token; },
     /** Asks before a saved look is deleted; `go` deletes it. */
     forget(look, go) {
       if (working) return;
@@ -677,7 +705,7 @@ const importDialog = (() => {
       }, result => { if (result.action === 'remove') void uninstall(pack); else close(); });
     },
     choose() {
-      if (working) return;
+      if (working || photoInstaller.busy) return;
       close();
       show({ title: t('import.title'), body: t('import.lead', { depth: packStatus.depth }) + '\n' + t('import.dropNote'),
         actions: [cancel, { key: 'directory', label: t('import.pickDir'), file: 'directory' }, { key: 'zip', label: t('import.pickZip'), kind: 'primary', file: 'zip' }],
@@ -690,7 +718,7 @@ const importDialog = (() => {
       });
     },
     async drop(items) {
-      if (working) return;
+      if (working || photoInstaller.busy) return;
       close();
       const entries = [...items].map(i => i.webkitGetAsEntry?.()).filter(Boolean);
       const zips = entries.filter(e => e.isFile && /\.zip$/i.test(e.name)), dirs = entries.filter(e => e.isDirectory);

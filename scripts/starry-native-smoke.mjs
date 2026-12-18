@@ -5,7 +5,7 @@ import { homedir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { strict as assert } from 'node:assert';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { finishFirstRun, checkPackagedWalk } from './starry-first-run.mjs';
+import { finishFirstRun, checkPackagedWalk, checkPackagedPhotoMaker } from './starry-first-run.mjs';
 assert.equal(process.env.GITHUB_ACTIONS, 'true');
 assert.equal(process.env.STARRY_RUNNER, 'github-hosted');
 assert.equal(process.env.GITHUB_REPOSITORY, 'shawn89890916/Coopanion');
@@ -86,8 +86,23 @@ try {
           await sleep(220);
         }
         if (testWalk) await checkPackagedWalk(profile, url, 'yyq');
+        let savedSkin='yyq';
+        if (process.env.STARRY_CHECK_PHOTO_MAKER === '1') {
+          await checkPackagedPhotoMaker(profile, url);
+          for(let j=0;j<60;j++){
+            const result=await (await query()).json();
+            const selected=result.skin?.figure;
+            const saved=JSON.parse(readFileSync(config,'utf8')).worlds['desktop-pet'].skin.figure;
+            if(/^photo-[a-f0-9]{16}$/.test(selected)&&result.renderedFigure===selected&&saved===selected){
+              savedSkin=selected;break;
+            }
+            if(j===59)throw Error('Photo Pet did not reach the actual renderer and profile');
+            await sleep(220);
+          }
+          await checkPackagedWalk(profile,url,savedSkin);
+        }
         console.log('Fresh app startup verified: ' + JSON.stringify({ os: process.platform, arch: process.arch, ...observed,
-          guideCompleted:true, lxkBuiltIn:true, lxkRendered:true, yyqBuiltIn:true, yyqRendered:true, savedSkin:'yyq' }));
+          guideCompleted:true, lxkBuiltIn:true, lxkRendered:true, yyqBuiltIn:true, yyqRendered:true, savedSkin }));
         process.exitCode = 0;
         break;
       }

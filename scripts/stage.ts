@@ -72,6 +72,7 @@ const css = spawnSync(process.execPath, [cli, '-i', entry, '-o', join(OUT, 'dist
 if (css.status !== 0) process.exit(css.status ?? 1);
 rmSync(entry);
 
+await import(pathToFileURL(join(ROOT, 'scripts', 'stage-photo-cutout.mjs')).href);
 const pet = join(ROOT, 'packages', 'cortico-world-desktop-pet');
 const panel = spawnSync(process.execPath, [join(pet, 'scripts', 'build-webui.mjs')], { cwd: pet, stdio: 'inherit' });
 if (panel.status !== 0) process.exit(panel.status ?? 1);
