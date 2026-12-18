@@ -41,7 +41,7 @@ try {
         const settings = JSON.parse(readFileSync(config, 'utf8'));
         assert.equal(settings.worlds['desktop-pet'].skin.figure, upgradeOnly ? 'lxk' : 'ruian-wolf');
         if (upgradeOnly) {
-          assert.equal(settings.worlds['desktop-pet'].skin.scale, 1.25);
+          assert.equal(settings.worlds['desktop-pet'].window.scale, 1.25);
           assert.ok(existsSync(join(profile, 'home', 'companion', 'guide.json')));
           assert.equal(readFileSync(join(profile,'home','companion','guide.json'),'utf8'),readFileSync(join(process.env.RUNNER_TEMP,'guide-before.json'),'utf8'));
           console.log('Native macOS upgrade preserved LXK, scale 1.25 and completed welcome: ' + process.arch);
@@ -69,7 +69,7 @@ try {
         const thumb = await get(lxk.base + lxk.thumb);
         assert.equal(thumb.headers.get('content-type'), 'image/webp');
         assert.equal(Buffer.from(await thumb.arrayBuffer()).toString('ascii', 8, 12), 'WEBP');
-        const picked = await get('/api/skin', { method:'POST', headers: { 'content-type':'application/json', origin:petURL.origin }, body:JSON.stringify({skin:prepareOld?{figure:'lxk',scale:1.25}:{figure:'lxk'}}) });
+        const picked = await get('/api/skin', { method:'POST', headers: { 'content-type':'application/json', origin:petURL.origin }, body:JSON.stringify({skin:{figure:'lxk'},...(prepareOld?{scale:1.25}:{})}) });
         assert(picked.ok, 'LXK selected through the same local endpoint as the appearance window');
         for(let j=0;j<40;j++){
           const result = await (await query()).json();
@@ -81,7 +81,7 @@ try {
         const profileState=JSON.parse(readFileSync(config,'utf-8'));
         assert.equal(profileState.worlds['desktop-pet'].skin.figure,'lxk');
         if (prepareOld) {
-          assert.equal(profileState.worlds['desktop-pet'].skin.scale, 1.25);
+          assert.equal(profileState.worlds['desktop-pet'].window.scale, 1.25);
           writeFileSync(join(process.env.RUNNER_TEMP, 'guide-before.json'),readFileSync(done));
           console.log('Prepared genuine 0.2.29 profile');
           process.exitCode=0;
