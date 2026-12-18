@@ -1,5 +1,11 @@
 # Starry Wolf · 星星小狼
 
+## 0.2.32
+
+- Mac 版同步星星小狼、LXK 和 YYQ 的步态和脚下影子；新增 YYQ 校服形象
+
+- macOS brings matching footsteps and foot-sized shadows to Starry Wolf, LXK and YYQ, and adds the YYQ school-uniform look
+
 ## 0.2.31
 
 - 星星小狼、LXK 和 YYQ 在桌面走路、跑步和转身时，脚步更贴合移动速度
