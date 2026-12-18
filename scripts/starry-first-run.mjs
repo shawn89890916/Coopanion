@@ -7,9 +7,9 @@ import { setTimeout as sleep } from 'node:timers/promises';
 async function withPetPage(profile, petUrl, run) {
   const url = new URL(petUrl);
   assert.equal(url.hostname, '127.0.0.1');
-  const retry = async (label, run) => {
+  const retry = async (label, run, budget = 25_000) => {
     let last;
-    const end = Date.now() + 25_000;
+    const end = Date.now() + budget;
     while (Date.now() < end) {
       try { const value = await run(); if (value) return value; } catch (err) { last = err; }
       await sleep(175);
@@ -170,10 +170,12 @@ export const checkPackagedPhotoMaker = (profile, petUrl) => withPetPage(profile,
     if(!d||!w)return false;
     const pick=(s)=>d.querySelector(s);
     if(action==='diag')return w.__photoPetDiag??[];
+    if(action==='alpha')return w.__photoPetAlpha??null;
     if(action==='open'){
       const b=pick('.make-photo-pet');
       if(!b)return false;
       w.__photoPetDiag=[];
+      w.__photoPetAlpha=null;
       const NativeWorker=w.Worker;
       w.Worker=class extends NativeWorker {
         constructor(url,...options){
@@ -182,7 +184,16 @@ export const checkPackagedPhotoMaker = (profile, petUrl) => withPetPage(profile,
           const start=w.performance.now();
           const record=label=>w.__photoPetDiag.push([label,Math.round(w.performance.now()-start)]);
           record('worker-created');
-          this.addEventListener('message',({data})=>record(data?.photoDiag??(data?.image?'worker-result':'worker-null')));
+          this.addEventListener('message',({data})=>{
+            record(data?.photoDiag??(data?.image?'worker-result':'worker-null'));
+            if(!data?.image)return;
+            const canvas=new w.OffscreenCanvas(data.image.width,data.image.height), context=canvas.getContext('2d');
+            context.drawImage(data.image,0,0);
+            const pixels=context.getImageData(0,0,canvas.width,canvas.height).data;
+            let opaque=0,transparent=0,feather=0;
+            for(let i=3;i<pixels.length;i+=4){const a=pixels[i];if(a===0)transparent++;else if(a===255)opaque++;else feather++;}
+            w.__photoPetAlpha={pixels:pixels.length/4,opaque,transparent,feather,corner:pixels[3]};
+          });
           this.addEventListener('error',()=>record('worker-error'));
           this.addEventListener('messageerror',()=>record('worker-message-error'));
         }
@@ -218,10 +229,16 @@ export const checkPackagedPhotoMaker = (profile, petUrl) => withPetPage(profile,
   },action,source);
   await retry('open the shipped photo maker',()=>invoke('open'));
   await retry('wait for the dynamically loaded photo dialog and select the default photo',()=>invoke('first',fixture));
-  try { await retry('run local photo cutout',()=>invoke('cutout')); }
+  try { await retry('run local photo cutout',()=>invoke('cutout'),45_000); }
   finally { console.log('Photo cutout diagnostic: '+JSON.stringify(await invoke('diag'))); }
+  const alpha=await invoke('alpha');
+  assert(alpha?.opaque >= alpha?.pixels*.01 && alpha?.transparent >= alpha?.pixels*.10 && alpha?.feather > 0 && alpha?.corner === 0,
+    'Intel synthetic portrait needs a retained head, transparent background and feathered boundaries');
+  console.log('Photo cutout alpha: '+JSON.stringify(alpha));
+  const diag=await invoke('diag');
+  assert(diag.some(([stage])=>stage==='cpu-cutout-found'),'This Intel diagnostic must exercise the WebGL-free CPU path');
   await retry('select the optional wave photo',()=>invoke('second',fixture));
-  await retry('run second local photo cutout',()=>invoke('cutout'));
+  await retry('run second local photo cutout',()=>invoke('cutout'),45_000);
   await retry('confirm the fully initialized photo maker',()=>invoke('save'));
   await retry('import and apply within the app',()=>invoke('close'));
 });
