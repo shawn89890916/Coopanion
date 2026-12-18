@@ -1,0 +1,88 @@
+name: Verify and promote the Intel Mac Photo Pet package
+on:
+  push:
+    branches: [promote/starry-wolf-0.2.33-intel]
+permissions:
+  actions: read
+  contents: write
+concurrency: starry-wolf-photo-033-intel
+jobs:
+  verify-and-publish:
+    if: github.repository == 'shawn89890916/Coopanion' && github.ref == 'refs/heads/promote/starry-wolf-0.2.33-intel'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SOURCE: cd24e4717c2226f89d8a193a9630b01d5dc5f020
+      RUN: '50224304411'
+      ART: '17194808196'
+      ARCHIVE_SHA: 321b8e7a2e5d4630e5d676d573290bb5c324ef025f98103415e18b2fb5ef8f9d
+      TAG: starry-wolf-0.2.33-intel
+      DMG: Starry-Wolf-0.2.33-mac-x64.dmg
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.SOURCE }}
+          submodules: recursive
+          persist-credentials: false
+      - name: Verify the sealed Intel artifact and native offline Photo Pet receipts
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          test "$(git -C vendor/cortico rev-parse HEAD)" = ff80a1be12f7f4d0c8d7517b075c9b865b623e11
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" | jq -e --arg source "$SOURCE" --arg repo "$GITHUB_REPOSITORY" '.head_repository.full_name==$repo and .head_sha==$source and .head_branch=="review/intel-photo-cpu" and .event=="push" and .conclusion=="success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/attempts/1/jobs" | jq -e '.jobs | any(.id==154899013265 and .name=="package (macos-15-intel, x64, mac)" and .conclusion=="success" and (.steps | any(.name=="Launch a fresh desktop from the actual ZIP or disk image" and .conclusion=="success")))'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ART" | jq -e --arg hash "sha256:$ARCHIVE_SHA" --arg run "$RUN" --arg sha "$SOURCE" '.name=="Starry-Wolf-Photo-Pet-Intel-CPU" and .expired==false and .digest==$hash and (.workflow_run.id|tostring)==$run and .workflow_run.head_sha==$sha'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ART/zip" > "$RUNNER_TEMP/intel.zip"
+          echo "$ARCHIVE_SHA  $RUNNER_TEMP/intel.zip" | sha256sum --check -
+          mkdir verified release-files source
+          unzip -q "$RUNNER_TEMP/intel.zip" "$DMG" LICENSE STARRY-WOLF.md SOURCE-REVISION.txt CHANGELOG.md SHA256SUMS SMOKE.txt -d verified
+          test "$(cat verified/SOURCE-REVISION.txt)" = "https://github.com/$GITHUB_REPOSITORY/tree/$SOURCE"
+          cmp LICENSE verified/LICENSE
+          cmp STARRY-WOLF.md verified/STARRY-WOLF.md
+          cmp CHANGELOG.md verified/CHANGELOG.md
+          (cd verified; test "$(sha256sum "$DMG")" = "$(cat SHA256SUMS)")
+          sed -n 's/^Photo cutout diagnostic: //p' verified/SMOKE.txt | jq -e 'map(first) | (index("vision-webgl-unavailable") < index("cpu-cutout-found")) and (index("cpu-cutout-found") < index("worker-result"))'
+          sed -n 's/^Photo cutout alpha: //p' verified/SMOKE.txt | jq -e '.pixels==65536 and .opaque>5000 and .transparent>5000 and .feather>0 and .corner==0'
+          sed -n 's/^Fresh app startup verified: //p' verified/SMOKE.txt | jq -e '.os=="darwin" and .arch=="x64" and .connected and .inWindow and .onDesktop and .guideCompleted and .lxkRendered and .yyqRendered and (.savedSkin|test("^photo-[a-f0-9]{16}$"))'
+          grep -Eq '^Packaged desktop movement verified: .*"skin":"photo-[a-f0-9]{16}"' verified/SMOKE.txt
+          cp "verified/$DMG" release-files/
+          sed -E 's/photo-[a-f0-9]{16}/photo-test/g' verified/SMOKE.txt > source/NATIVE-CHECK-INTEL.txt
+      - name: Publish only the verified Intel Mac disk image and its exact source
+        shell: bash
+        run: |
+          set -euo pipefail
+          wolf=packages/cortico-world-desktop-pet
+          git archive HEAD -- . ":(exclude)$wolf/web/whale" ":(exclude)$wolf/web/kitten" ":(exclude)$wolf/web/speech/zh.ogg" ":(exclude)$wolf/web/speech/zh.json" ":(exclude)$wolf/examples" ":(exclude)image" ":(exclude)docs/images" | tar xf - -C source
+          mkdir -p source/vendor/cortico
+          git -C vendor/cortico archive HEAD | tar xf - -C source/vendor/cortico
+          test -f source/LICENSE && test -f source/vendor/cortico/LICENSE
+          test -f source/scripts/stage-photo-cutout.mjs
+          printf 'https://github.com/%s/tree/%s\n' "$GITHUB_REPOSITORY" "$SOURCE" > source/SOURCE-REVISION.txt
+          tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$(git show -s --format=%ct "$SOURCE")" -C source -cf - . | gzip -n > release-files/Starry-Wolf-0.2.33-Intel-source.tar.gz
+          (cd release-files; sha256sum Starry-Wolf-* > SHA256SUMS; sha256sum --check SHA256SUMS)
+          test "$(find release-files -maxdepth 1 -type f | wc -l)" = 3
+          old_latest="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"
+          test -n "$old_latest" && test "$old_latest" != "$TAG"
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/starry-wolf-0.2.33" | jq -e '.draft==false and ([.assets[].name]|any(endswith("-mac-arm64.dmg"))) and ([.assets[].name]|any(endswith("-win-x64-portable.zip")))'
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$TAG" --jq 'length')" = 0
+          existing="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | .tag_name')"
+          if grep -Fxq "$TAG" <<< "$existing"; then exit 1; fi
+          {
+            printf 'Intel 芯片 Mac 专用。应用内「装扮 → 形象」支持照片做桌宠，即使 WebGL 不可用也能在本机用 CPU 自动抠图。Windows 和 Apple 芯片 Mac 下载不变。\n\n'
+            printf 'Intel Mac only. Create and use a Photo Pet from Appearance, with an offline CPU cutout when WebGL is unavailable. Existing Windows and Apple silicon downloads are unchanged.\n\n'
+            printf 'Mac 为临时签名，未经 Apple 公证。Ad hoc signed, not notarized.\n\nExact source: https://github.com/%s/tree/%s\n' "$GITHUB_REPOSITORY" "$SOURCE"
+          } > "$RUNNER_TEMP/notes.md"
+          gh release create "$TAG" release-files/* --draft --target "$SOURCE" --title "Starry Wolf 0.2.33 · Intel Mac" --notes-file "$RUNNER_TEMP/notes.md" --latest=false
+          id="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq ".[] | select(.tag_name == \"$TAG\") | .id")"
+          [[ "$id" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/releases/$id" > "$RUNNER_TEMP/draft.json"
+          jq -e --arg sha "$SOURCE" '.target_commitish==$sha and .draft==true and (.assets|length)==3' "$RUNNER_TEMP/draft.json"
+          for f in release-files/*; do
+            digest="sha256:$(sha256sum "$f" | cut -d' ' -f1)"
+            jq -e --arg name "$(basename "$f")" --arg digest "$digest" '.assets | any(.name==$name and .digest==$digest and .state=="uploaded")' "$RUNNER_TEMP/draft.json"
+          done
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/releases/$id" -f tag_name="$TAG" -f target_commitish="$SOURCE" -F draft=false -F prerelease=false -f make_latest=false | jq -e '.draft==false and .prerelease==false and (.assets|length)==3'
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "$old_latest"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha)" = "$SOURCE"
