@@ -59,7 +59,14 @@ async function cpuMasks(canvas,ctx,w,h) {
   report('cpu-import');
   const {loadLiteRt,loadAndCompile,Tensor}=await import('/web/photo-cutout/cpu/core.js');
   report('cpu-load');
-  await loadLiteRt(assets+'/cpu/litert_wasm_compat_internal.js');
+  // In an importScripts worker Emscripten otherwise resolves the WASM beside
+  // the worker itself, not beside the vendored glue. Permit precisely one file.
+  self.Module={locateFile(name){
+    if(name!=='litert_wasm_compat_internal.wasm')throw new Error('Unexpected LiteRT WASM asset');
+    return assets+'/cpu/'+name;
+  }};
+  try{await loadLiteRt(assets+'/cpu/litert_wasm_compat_internal.js');}
+  finally{self.Module=undefined;}
   let compiled,input,outputs;
   try {
     report('cpu-compile');
