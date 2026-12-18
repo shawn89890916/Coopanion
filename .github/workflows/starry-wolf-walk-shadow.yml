@@ -1,12 +1,12 @@
-name: Starry Wolf — Windows walk and shadow candidate
+name: Starry Wolf — macOS 0.2.32 candidate
 on:
   push:
-    branches: [review/starry-wolf-walk-shadow]
+    branches: [review/starry-wolf-032-macos]
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: starry-wolf-walk-shadow-${{ github.sha }}
+  group: starry-wolf-macos-${{ github.sha }}
   cancel-in-progress: false
 jobs:
   package:
@@ -17,7 +17,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-latest, arch: x64, target: win }
+          - { os: macos-15-intel, arch: x64, target: mac }
+          - { os: macos-15, arch: arm64, target: mac }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -104,7 +105,7 @@ jobs:
           node scripts/starry-native-smoke.mjs "$installed" | tee candidate/SMOKE.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: Starry-Wolf-walk-shadow-${{ matrix.target }}-${{ matrix.arch }}
+          name: Starry-Wolf-032-candidate-${{ matrix.target }}-${{ matrix.arch }}
           path: candidate/
           retention-days: 7
           if-no-files-found: error
