@@ -11,7 +11,7 @@ export function cutOutPhoto(bitmap) {
     };
     try {
       worker=new Worker('/web/photo-pet-cutout-worker.js');
-      worker.onmessage=({data})=>done(data?.image instanceof ImageBitmap && Array.isArray(data.bounds) && data.bounds.length===4 && data.bounds.every(Number.isFinite) ? data : null);
+      worker.onmessage=({data})=>{if(typeof data?.photoDiag==='string')return;done(data?.image instanceof ImageBitmap && Array.isArray(data.bounds) && data.bounds.length===4 && data.bounds.every(Number.isFinite) ? data : null);};
       worker.onerror=worker.onmessageerror=()=>done(null);
       timer=setTimeout(()=>done(null),10000);
       worker.postMessage(bitmap,[bitmap]);

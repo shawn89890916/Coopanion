@@ -1,7 +1,7 @@
-name: Starry Wolf — in-app Photo Pet candidate
+name: Starry Wolf — Intel Photo Pet diagnostics
 on:
   push:
-    branches: [review/photo-pet-inapp]
+    branches: [review/intel-photo-diagnostics]
   workflow_dispatch:
 permissions:
   contents: read
@@ -17,8 +17,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-latest, arch: x64, target: win }
-          - { os: macos-15, arch: arm64, target: mac }
           - { os: macos-15-intel, arch: x64, target: mac }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -105,9 +103,3 @@ jobs:
           fi
           node -p "process.platform + ' ' + process.arch"
           node scripts/starry-native-smoke.mjs "$installed" | tee candidate/SMOKE.txt
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: Starry-Wolf-Photo-Pet-${{ matrix.target }}-${{ matrix.arch }}
-          path: candidate/
-          retention-days: 7
-          if-no-files-found: error

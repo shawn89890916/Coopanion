@@ -169,9 +169,25 @@ export const checkPackagedPhotoMaker = (profile, petUrl) => withPetPage(profile,
     const f=document.querySelector('#native-photo-check'), d=f?.contentDocument, w=f?.contentWindow;
     if(!d||!w)return false;
     const pick=(s)=>d.querySelector(s);
+    if(action==='diag')return w.__photoPetDiag??[];
     if(action==='open'){
       const b=pick('.make-photo-pet');
-      if(!b)return false; b.click(); return true;
+      if(!b)return false;
+      w.__photoPetDiag=[];
+      const NativeWorker=w.Worker;
+      w.Worker=class extends NativeWorker {
+        constructor(url,...options){
+          super(url,...options);
+          if(!String(url).endsWith('/photo-pet-cutout-worker.js')) return;
+          const start=w.performance.now();
+          const record=label=>w.__photoPetDiag.push([label,Math.round(w.performance.now()-start)]);
+          record('worker-created');
+          this.addEventListener('message',({data})=>record(data?.photoDiag??(data?.image?'worker-result':'worker-null')));
+          this.addEventListener('error',()=>record('worker-error'));
+          this.addEventListener('messageerror',()=>record('worker-message-error'));
+        }
+      };
+      b.click(); return true;
     }
     if(action==='first'||action==='second'){
       const field=pick('#ppm-photo');
@@ -202,7 +218,8 @@ export const checkPackagedPhotoMaker = (profile, petUrl) => withPetPage(profile,
   },action,source);
   await retry('open the shipped photo maker',()=>invoke('open'));
   await retry('wait for the dynamically loaded photo dialog and select the default photo',()=>invoke('first',fixture));
-  await retry('run local photo cutout',()=>invoke('cutout'));
+  try { await retry('run local photo cutout',()=>invoke('cutout')); }
+  finally { console.log('Photo cutout diagnostic: '+JSON.stringify(await invoke('diag'))); }
   await retry('select the optional wave photo',()=>invoke('second',fixture));
   await retry('run second local photo cutout',()=>invoke('cutout'));
   await retry('confirm the fully initialized photo maker',()=>invoke('save'));

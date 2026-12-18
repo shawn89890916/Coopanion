@@ -1,16 +1,25 @@
 /* A single-use classic worker: MediaPipe's pinned Emscripten bootstrap uses importScripts. */
+let phase='start';
+function report(stage) { phase=stage; self.postMessage({photoDiag:stage}); }
 async function cutout(input) {
+  report('worker-received');
   const scale=Math.min(1,768/Math.max(input.width,input.height));
   const w=Math.max(1,Math.round(input.width*scale)),h=Math.max(1,Math.round(input.height*scale));
   const canvas=new OffscreenCanvas(w,h),ctx=canvas.getContext('2d');
   try {ctx.drawImage(input,0,0,w,h);} finally {input.close();}
+  report('import-vision');
   const {FilesetResolver,ImageSegmenter}=await import('/web/photo-cutout/vision.js');
-  if(!await FilesetResolver.isSimdSupported()) return null;
+  report('check-simd');
+  if(!await FilesetResolver.isSimdSupported()) { report('no-simd'); return null; }
+  report('resolve-assets');
   const vision=await FilesetResolver.forVisionTasks('/web/photo-cutout');
+  report('create-segmenter');
   const segmenter=await ImageSegmenter.createFromOptions(vision,{baseOptions:{modelAssetPath:'/web/photo-cutout/selfie.tflite',delegate:'CPU'},runningMode:'IMAGE',outputCategoryMask:false,outputConfidenceMasks:true});
   try {
     let found=null;
+    report('segment');
     segmenter.segment(canvas, ({confidenceMasks:m})=>{
+      report(m?.length===6?'mask-six-classes':'mask-missing');
       if(m?.length!==6)return;
       const mw=m[1].width,mh=m[1].height,n=mw*mh;
       const hair=m[1].getAsFloat32Array(),face=m[3].getAsFloat32Array();
@@ -42,6 +51,7 @@ async function cutout(input) {
       const x=Math.floor(left*w/mw),y=Math.floor(top*h/mh);
       found={image:canvas.transferToImageBitmap(),bounds:[x,y,Math.ceil((right+1)*w/mw)-x,Math.ceil((bottom+1)*h/mh)-y]};
     });
+    report(found?'cutout-found':'no-confident-mask');
     return found;
   } finally {segmenter.close();}
 }
@@ -49,5 +59,10 @@ self.onmessage=async({data})=>{
   try {
     const result=data instanceof ImageBitmap ? await cutout(data) : null;
     if(result) self.postMessage(result,[result.image]); else self.postMessage(null);
-  } catch { self.postMessage(null); }
+  } catch(err) {
+    const message=String(err?.message??'');
+    const kind=/webgl|context|glcreate|gl context/i.test(message)?'webgl':/wasm|WebAssembly/i.test(message)?'wasm':/fetch|network|load|failed to import/i.test(message)?'asset-load':'other';
+    report('error-'+phase+'-'+kind);
+    self.postMessage(null);
+  }
 };
