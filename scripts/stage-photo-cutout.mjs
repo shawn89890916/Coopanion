@@ -80,3 +80,44 @@ for(const [target,remote,cacheFile] of [['selfie.tflite',urlModel,'selfie.tflite
 }
 await writeFile(join(dest,'NOTICE.txt'),licenseNotice);
 console.log('Staged pinned local photo-cutout model and SIMD runtime');
+
+/* Intel macOS alone gets the WebGL-free, non-threaded LiteRT fallback. */
+if(process.platform==='darwin'&&(process.env.PACK_ARCH??process.arch)==='x64'){
+  const cpu=join(dest,'cpu');
+  await mkdir(cpu,{recursive:true});
+  const pins={
+    core:'4c7ebfe732eae7b633c991faabebcef1b7b54af4c7efab8315ef8288bd305ad44d4d40e17361805a6d980a88619f2b787cfbde7d2373b60e4f2856460182f473',
+    'wasm-utils':'af1011b65f28c1ff9a3d5d93b0c8800a560305a1037a630bdcf8ebcc1c48a460afbfa3ceb3047bd3af0ab74b0892b2b95ef2a463667e24b726ddaf421e6bee52',
+  };
+  const selected={
+    core:{'package/dist/index.js':'core.js','package/wasm/litert_wasm_compat_internal.js':'litert_wasm_compat_internal.js','package/wasm/litert_wasm_compat_internal.wasm':'litert_wasm_compat_internal.wasm'},
+    'wasm-utils':{'package/dist/index.js':'wasm-utils.js'}
+  };
+  for(const [name,pin] of Object.entries(pins)){
+    const archive=await cached('litert-'+name+'-2.6.0.tgz','https://registry.npmjs.org/@litertjs/'+name+'/-/'+name+'-2.6.0.tgz',pin,'sha512');
+    const tar=gunzipSync(archive,{maxOutputLength:64*1024*1024}),wanted=selected[name],found=new Set();
+    for(let i=0;i+512<=tar.length;i+=512){
+      if(tar[i]===0)break;
+      const name=tar.subarray(i,i+100).toString().replace(/\0.*$/s,'');
+      const size=Number.parseInt(tar.subarray(i+124,i+136).toString().replace(/\0.*$/s,'').trim(),8);
+      if(!Number.isSafeInteger(size)||size<0||i+512+size>tar.length)throw Error('Invalid LiteRT tar data');
+      if(Object.hasOwn(wanted,name)){
+        const file=wanted[name],raw=tar.subarray(i+512,i+512+size);
+        if(found.has(file)||![0,48].includes(tar[i+156]))throw Error('Unexpected LiteRT tar file');
+        found.add(file);
+        let bytes=raw;
+        if(file==='core.js'){
+          const js=raw.toString('utf8'),specifier='"@litertjs/wasm-utils"';
+          if(js.split(specifier).length!==2)throw Error('Unexpected LiteRT dependency');
+          bytes=Buffer.from(js.replace(specifier,'"./wasm-utils.js"'));
+        }
+        await put(join(cpu,file),bytes);
+      }
+      i+=Math.ceil(size/512)*512;
+    }
+    if(found.size!==Object.keys(wanted).length)throw Error('Incomplete LiteRT bundle');
+  }
+  await put(join(cpu,'LICENSE.txt'),await cached('litert-LICENSE','https://raw.githubusercontent.com/google-ai-edge/LiteRT/main/LICENSE','c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4'));
+  await writeFile(join(cpu,'NOTICE.txt'),'LiteRT.js, Google LLC and the LiteRT Authors, Apache 2.0 (LICENSE.txt).\nhttps://github.com/google-ai-edge/LiteRT\nPinned npm @litertjs/core and @litertjs/wasm-utils 2.6.0. Core JS dependency specifier changed to its bundled relative path. Only the compatibility single-thread WASM is packaged.\n');
+  console.log('Staged pinned local LiteRT compatibility CPU runtime');
+}

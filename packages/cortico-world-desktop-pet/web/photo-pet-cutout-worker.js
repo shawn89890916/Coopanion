@@ -1,28 +1,11 @@
-/* A single-use classic worker: MediaPipe's pinned Emscripten bootstrap uses importScripts. */
+/* Single-use classic worker: the pinned WASM loaders use importScripts. */
+const assets='/web/photo-cutout';
+const modelAssetPath=assets+'/selfie.tflite';
 let phase='start';
 function report(stage) { phase=stage; self.postMessage({photoDiag:stage}); }
-async function cutout(input) {
-  report('worker-received');
-  const scale=Math.min(1,768/Math.max(input.width,input.height));
-  const w=Math.max(1,Math.round(input.width*scale)),h=Math.max(1,Math.round(input.height*scale));
-  const canvas=new OffscreenCanvas(w,h),ctx=canvas.getContext('2d');
-  try {ctx.drawImage(input,0,0,w,h);} finally {input.close();}
-  report('import-vision');
-  const {FilesetResolver,ImageSegmenter}=await import('/web/photo-cutout/vision.js');
-  report('check-simd');
-  if(!await FilesetResolver.isSimdSupported()) { report('no-simd'); return null; }
-  report('resolve-assets');
-  const vision=await FilesetResolver.forVisionTasks('/web/photo-cutout');
-  report('create-segmenter');
-  const segmenter=await ImageSegmenter.createFromOptions(vision,{baseOptions:{modelAssetPath:'/web/photo-cutout/selfie.tflite',delegate:'CPU'},runningMode:'IMAGE',outputCategoryMask:false,outputConfidenceMasks:true});
-  try {
-    let found=null;
-    report('segment');
-    segmenter.segment(canvas, ({confidenceMasks:m})=>{
-      report(m?.length===6?'mask-six-classes':'mask-missing');
-      if(m?.length!==6)return;
-      const mw=m[1].width,mh=m[1].height,n=mw*mh;
-      const hair=m[1].getAsFloat32Array(),face=m[3].getAsFloat32Array();
+function isolate(canvas,ctx,w,h,mw,mh,hair,face) {
+  const n=mw*mh;
+  let found=null;
       const alpha=new Float32Array(n);
       let seed=-1,best=0;
       for(let i=0;i<n;i++){
@@ -50,18 +33,86 @@ async function cutout(input) {
       ctx.globalCompositeOperation='destination-in';ctx.drawImage(mask,0,0,w,h);
       const x=Math.floor(left*w/mw),y=Math.floor(top*h/mh);
       found={image:canvas.transferToImageBitmap(),bounds:[x,y,Math.ceil((right+1)*w/mw)-x,Math.ceil((bottom+1)*h/mh)-y]};
+  return found;
+}
+async function visionMasks(canvas,ctx,w,h) {
+  report('import-vision');
+  const {FilesetResolver,ImageSegmenter}=await import('/web/photo-cutout/vision.js');
+  report('check-simd');
+  if(!await FilesetResolver.isSimdSupported()) { report('no-simd'); return null; }
+  const vision=await FilesetResolver.forVisionTasks(assets);
+  report('create-segmenter');
+  const segmenter=await ImageSegmenter.createFromOptions(vision,{baseOptions:{modelAssetPath,delegate:'CPU'},runningMode:'IMAGE',outputCategoryMask:false,outputConfidenceMasks:true});
+  try {
+    let found=null;
+    report('segment');
+    segmenter.segment(canvas,({confidenceMasks:m})=>{
+      if(m?.length!==6)return;
+      found=isolate(canvas,ctx,w,h,m[1].width,m[1].height,m[1].getAsFloat32Array(),m[3].getAsFloat32Array());
     });
-    report(found?'cutout-found':'no-confident-mask');
     return found;
   } finally {segmenter.close();}
 }
+async function cpuMasks(canvas,ctx,w,h) {
+  // Only the Intel package stages this immutable module. No new CSP permissions,
+  // threading, WebGPU, telemetry, or outbound connection is needed.
+  report('cpu-import');
+  const {loadLiteRt,loadAndCompile,Tensor}=await import('/web/photo-cutout/cpu/core.js');
+  report('cpu-load');
+  await loadLiteRt(assets+'/cpu/litert_wasm_compat_internal.js');
+  let compiled,input,outputs;
+  try {
+    report('cpu-compile');
+    compiled=await loadAndCompile(modelAssetPath,{accelerator:'wasm'});
+    const side=256, n=side*side, sample=new OffscreenCanvas(side,side), image=sample.getContext('2d');
+    image.drawImage(canvas,0,0,side,side);
+    const pixels=image.getImageData(0,0,side,side).data;
+    const rgb=new Float32Array(n*3);
+    for(let i=0;i<n;i++)for(let c=0;c<3;c++)rgb[i*3+c]=pixels[i*4+c]/127.5-1;
+    input=new Tensor(rgb,[1,side,side,3]);
+    report('cpu-run');
+    outputs=await compiled.run(input);
+    const mask=outputs?.length===1?outputs[0].toTypedArray():null;
+    if(!(mask instanceof Float32Array)||mask.length!==n*6)throw new Error('Unexpected segmentation tensor');
+    const hair=new Float32Array(n),face=new Float32Array(n);
+    for(let i=0;i<n;i++){
+      const p=i*6;
+      let max=-Infinity,min=Infinity,sum=0;
+      for(let c=0;c<6;c++){const q=mask[p+c];if(!Number.isFinite(q))throw new Error('Invalid segmentation scores');max=Math.max(max,q);min=Math.min(min,q);sum+=q;}
+      if(min>=0&&max<=1&&Math.abs(sum-1)<.015){hair[i]=mask[p+1];face[i]=mask[p+3];}
+      else{
+        let norm=0;
+        for(let c=0;c<6;c++)norm+=Math.exp(mask[p+c]-max);
+        hair[i]=Math.exp(mask[p+1]-max)/norm;face[i]=Math.exp(mask[p+3]-max)/norm;
+      }
+    }
+    const result=isolate(canvas,ctx,w,h,side,side,hair,face);
+    report(result?'cpu-cutout-found':'cpu-no-confident-mask');
+    return result;
+  } finally {
+    for(const tensor of outputs??[])tensor.delete();
+    input?.delete();compiled?.delete();
+  }
+}
+async function cutout(input) {
+  report('worker-received');
+  const scale=Math.min(1,768/Math.max(input.width,input.height));
+  const w=Math.max(1,Math.round(input.width*scale)),h=Math.max(1,Math.round(input.height*scale));
+  const canvas=new OffscreenCanvas(w,h),ctx=canvas.getContext('2d');
+  try{ctx.drawImage(input,0,0,w,h);}finally{input.close();}
+  try{return await visionMasks(canvas,ctx,w,h);}
+  catch(err){
+    if(!/webgl|glcreate|gl context/i.test(String(err?.message??'')))throw err;
+    report('vision-webgl-unavailable');
+    return await cpuMasks(canvas,ctx,w,h);
+  }
+}
 self.onmessage=async({data})=>{
   try {
-    const result=data instanceof ImageBitmap ? await cutout(data) : null;
-    if(result) self.postMessage(result,[result.image]); else self.postMessage(null);
-  } catch(err) {
-    const message=String(err?.message??'');
-    const kind=/webgl|context|glcreate|gl context/i.test(message)?'webgl':/wasm|WebAssembly/i.test(message)?'wasm':/fetch|network|load|failed to import/i.test(message)?'asset-load':'other';
+    const result=data instanceof ImageBitmap?await cutout(data):null;
+    if(result)self.postMessage(result,[result.image]);else self.postMessage(null);
+  }catch(err){
+    const kind=/webgl|context|glcreate/i.test(String(err?.message??''))?'webgl':/wasm|WebAssembly/i.test(String(err?.message??''))?'wasm':/fetch|network|load|failed to import/i.test(String(err?.message??''))?'asset-load':'other';
     report('error-'+phase+'-'+kind);
     self.postMessage(null);
   }

@@ -1,7 +1,7 @@
-name: Starry Wolf — Intel Photo Pet diagnostics
+name: Starry Wolf — Intel Photo Pet CPU fallback
 on:
   push:
-    branches: [review/intel-photo-diagnostics]
+    branches: [review/intel-photo-cpu]
   workflow_dispatch:
 permissions:
   contents: read
@@ -69,6 +69,7 @@ jobs:
           diff -qr packages/cortico-world-desktop-pet/web/lxk "$web/lxk"
           diff -qr packages/cortico-world-desktop-pet/web/yyq "$web/yyq"
           diff -qr packages/cortico-world-desktop-pet/web/photo-cutout "$web/photo-cutout"
+          test -s "$web/photo-cutout/cpu/litert_wasm_compat_internal.wasm"
           diff -qr packages/cortico-world-desktop-pet/web/photo-pet-bodies "$web/photo-pet-bodies"
           for path in photo-pet-cutout-worker.js photo-pet-maker.js photo-pet-archive.js photo-pet-install.js; do
             cmp "packages/cortico-world-desktop-pet/web/$path" "$web/$path"
@@ -103,3 +104,9 @@ jobs:
           fi
           node -p "process.platform + ' ' + process.arch"
           node scripts/starry-native-smoke.mjs "$installed" | tee candidate/SMOKE.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Starry-Wolf-Photo-Pet-Intel-CPU
+          path: candidate/
+          retention-days: 7
+          if-no-files-found: error
