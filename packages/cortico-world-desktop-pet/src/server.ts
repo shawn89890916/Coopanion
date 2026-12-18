@@ -67,10 +67,13 @@ const PAGE_CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; connect-
 const PHOTO_CUTOUT_WORKER = '/web/photo-pet-cutout-worker.js';
 function photoCutoutCsp(self: string): string {
   const assets = self + '/web/photo-cutout/';
+  const cpu = process.platform === 'darwin' && process.arch === 'x64' ? assets + 'cpu/' : null;
+  const cpuScripts = cpu ? ` ${cpu}core.js ${cpu}wasm-utils.js ${cpu}litert_wasm_compat_internal.js` : '';
+  const cpuWasm = cpu ? ` ${cpu}litert_wasm_compat_internal.wasm` : '';
   return [
     "default-src 'none'",
-    `script-src ${assets}vision.js ${assets}vision_wasm_internal.js 'wasm-unsafe-eval'`,
-    `connect-src ${assets}vision_wasm_internal.wasm ${assets}selfie.tflite`,
+    `script-src ${assets}vision.js ${assets}vision_wasm_internal.js${cpuScripts} 'wasm-unsafe-eval'`,
+    `connect-src ${assets}vision_wasm_internal.wasm ${assets}selfie.tflite${cpuWasm}`,
     "base-uri 'none'", "frame-ancestors 'none'",
   ].join('; ');
 }
