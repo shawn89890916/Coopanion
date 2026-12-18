@@ -201,10 +201,10 @@ export const checkPackagedPhotoMaker = (profile, petUrl) => withPetPage(profile,
     return false;
   },action,source);
   await retry('open the shipped photo maker',()=>invoke('open'));
-  assert(await invoke('first',fixture));
+  await retry('wait for the dynamically loaded photo dialog and select the default photo',()=>invoke('first',fixture));
   await retry('run local photo cutout',()=>invoke('cutout'));
-  assert(await invoke('second',fixture));
+  await retry('select the optional wave photo',()=>invoke('second',fixture));
   await retry('run second local photo cutout',()=>invoke('cutout'));
-  assert(await invoke('save'));
+  await retry('confirm the fully initialized photo maker',()=>invoke('save'));
   await retry('import and apply within the app',()=>invoke('close'));
 });
